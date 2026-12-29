@@ -1,0 +1,18 @@
+# Publicação no Render: New > Blueprint > escolha este repositório.
+# No plano gratuito os dados somem quando o serviço reinicia. Para guardar,
+# troque o plano por um pago e descomente o disco.
+services:
+  - type: web
+    name: mesa-vtt
+    runtime: docker
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: TRUST_PROXY
+        value: "1"
+    # disk:
+    #   name: dados
+    #   mountPath: /app/data
+    #   sizeGB: 1
