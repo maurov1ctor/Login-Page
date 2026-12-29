@@ -5,7 +5,7 @@ import { Glyph } from '../glyphs.tsx'
 import { useConn } from '../store.ts'
 import { Check, TextInput } from '../ui.tsx'
 
-export function TableSettings() {
+export function TableSettings({ sfx, setSfx }: { sfx: number; setSfx: (v: number) => void }) {
   const conn = useConn()
   const { state, gm, system } = conn
   const [copied, setCopied] = useState(false)
@@ -21,6 +21,7 @@ export function TableSettings() {
           <button className="primary" onClick={() => navigator.clipboard?.writeText(link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) }, () => conn.notify('Não consegui copiar. Selecione o link e copie.'))}><Copy size={15} />{copied ? 'Copiado' : 'Copiar convite'}</button>
           <button onClick={() => confirm('Trocar o convite? O link antigo deixa de funcionar.') && conn.op({ op: 'invite' })}><RefreshCw size={15} />Trocar</button>
         </div></section>}
+      <label>Volume dos efeitos e do clima<input type="range" min={0} max={1} step={0.05} value={sfx} onChange={e => setSfx(Number(e.target.value))} /></label>
       <h3>Na mesa</h3>
       <ul className="people">{conn.members.map(m => (
         <li key={m.id}><i className={m.online ? 'online' : ''} aria-label={m.online ? 'conectado' : 'ausente'} role="img" /><b>{m.name}</b><small>{m.role}</small>

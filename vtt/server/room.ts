@@ -2,14 +2,18 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto'
 import type { WebSocket } from 'ws'
 import { parsePool, rollFormula, rollPool } from '../shared/dice.ts'
 import { musicPosition, neighborTrack, parseMusicUrl } from '../shared/music.ts'
+import { gather } from '../shared/geometry.ts'
 import { applyPatch } from '../shared/patch.ts'
 import { facesFor, getSystem } from '../shared/systems/index.ts'
-import type { Doc, DocKind, Member, Message, Role, Roll, Scene, TableState, Track } from '../shared/types.ts'
+import type { Ask, Cue, Doc, DocKind, Member, Message, Role, Roll, Scene, TableState, Token, Track, VoicePeer } from '../shared/types.ts'
 import type { User } from './auth.ts'
 import { all, get, run } from './db.ts'
 import * as rules from './rules.ts'
 
 const rng = (sides: number) => randomInt(1, sides + 1)
+const uploadUrl = (v: unknown) => (typeof v === 'string' && /^\/uploads\/[a-f0-9]{32}$/.test(v) ? v : null)
+// STUN basta na maioria das redes. Para redes fechadas, informe um TURN em ICE_SERVERS (JSON).
+const ICE = JSON.parse(process.env.ICE_SERVERS ?? '[{"urls":"stun:stun.l.google.com:19302"}]')
 const HISTORY = 200
 const MAX_DOCS = 5000
 const KINDS: DocKind[] = ['scene', 'token', 'drawing', 'sheet', 'journal']
@@ -29,10 +33,11 @@ export function blankState(name: string, system: string, invite: string): TableS
     combat: { active: false, round: 1, turn: 0, entries: [] },
     music: { tracks: [], currentId: null, playing: false, startedAt: 0, position: 0, loop: 'all' },
     settings: { playersMusic: false, faces: null },
+    curtain: { on: false, text: '' },
   }
 }
 
-interface Client { ws: WebSocket; uid: string; name: string; role: Role; sent: Map<string, number>; tokens: number; refill: number }
+interface Client { cid: string; voice: { muted: boolean; fx: string } | null; ws: WebSocket; uid: string; name: string; role: Role; sent: Map<string, number>; tokens: number; refill: number }
 class Refused extends Error {}
 const refuse = (m: string | null) => { if (m) throw new Refused(m) }
 const text = (v: unknown, n: number) => String(v ?? '').slice(0, n)
@@ -46,7 +51,8 @@ export class Room implements rules.World {
 
   constructor(id: string) {
     this.id = id
-    this.state = JSON.parse(get<{ state: string }>('SELECT state FROM tables WHERE id = ?', id)!.state)
+    const saved: TableState = JSON.parse(get<{ state: string }>('SELECT state FROM tables WHERE id = ?', id)!.state)
+    this.state = { ...blankState('', '', ''), ...saved } // mesas antigas ganham os campos novos
     for (const r of all<{ id: string; kind: DocKind; data: string }>('SELECT id, kind, data FROM docs WHERE table_id = ?', id))
       this.docs.set(r.id, { id: r.id, kind: r.kind, rev: this.rev++, data: JSON.parse(r.data) })
   }
@@ -54,16 +60,17 @@ export class Room implements rules.World {
 
   // ---- conexão ----
   join(ws: WebSocket, user: User, role: Role) {
-    const c: Client = { ws, uid: user.id, name: user.name, role, sent: new Map(), tokens: 60, refill: Date.now() }
+    const c: Client = { cid: randomBytes(8).toString('hex'), voice: null, ws, uid: user.id, name: user.name, role, sent: new Map(), tokens: 60, refill: Date.now() }
     this.clients.add(c)
     ws.on('message', raw => this.receive(c, raw.toString()))
-    ws.on('close', () => { this.clients.delete(c); this.presence() })
+    ws.on('close', () => { this.clients.delete(c); this.presence(); if (c.voice) this.voices() })
     const history = all<{ data: string }>('SELECT data FROM messages WHERE table_id = ? ORDER BY ts DESC, rowid DESC LIMIT ?', this.id, HISTORY)
       .reverse().map(r => JSON.parse(r.data) as Message).filter(m => rules.canSeeMessage(m, c))
-    this.send(c, { t: 'hello', me: { id: c.uid, name: c.name, role }, now: Date.now(), state: rules.stateFor(this.state, c), messages: history })
+    this.send(c, { t: 'hello', me: { id: c.uid, name: c.name, role }, cid: c.cid, ice: ICE, now: Date.now(), state: rules.stateFor(this.state, c), messages: history })
     this.syncDocs(c)
     this.send(c, { t: 'ready' })
     this.presence()
+    this.voices()
   }
   members(): Member[] {
     const online = new Set([...this.clients].map(c => c.uid))
@@ -73,6 +80,10 @@ export class Room implements rules.World {
   }
   private presence() { this.broadcast({ t: 'members', members: this.members() }) }
   private send(c: Client, msg: unknown) { if (c.ws.readyState === 1) c.ws.send(JSON.stringify(msg)) }
+  private voices() {
+    const peers: VoicePeer[] = [...this.clients].flatMap(c => (c.voice ? [{ cid: c.cid, uid: c.uid, name: c.name, ...c.voice }] : []))
+    this.broadcast({ t: 'voice', peers })
+  }
   private broadcast(msg: unknown, who: (c: Client) => boolean = () => true) {
     const s = JSON.stringify(msg)
     for (const c of this.clients) if (who(c) && c.ws.readyState === 1) c.ws.send(s)
@@ -104,16 +115,16 @@ export class Room implements rules.World {
     c.tokens = Math.min(60, c.tokens + (now - c.refill) * 0.04) // 40 ações por segundo
     c.refill = now
     if (c.tokens < 1) return
-    c.tokens--
     let m: any
     try { m = JSON.parse(raw) } catch { return }
+    c.tokens -= m?.op === 'rtc' ? 0.2 : 1 // abrir uma chamada gera muitas mensagens pequenas
     if (!m || typeof m !== 'object') return
     try {
       this.handle(c, m)
     } catch (e) {
       const known = e instanceof Refused
       if (!known) console.error('[mesa]', m.op, e)
-      this.send(c, { t: 'error', message: known ? e.message : 'Não foi possível concluir essa ação.', id: m.id })
+      this.send(c, { t: 'error', message: known ? e.message : 'Não foi possível concluir essa ação.', id: m.id, ref: m.ref })
     }
   }
   private gm(c: Client) { if (c.role !== 'mestre') throw new Refused('Só o mestre pode fazer isso.') }
@@ -147,6 +158,45 @@ export class Room implements rules.World {
         // Um mestre preparando outra cena não deve revelar nada na cena dos jogadores.
         return this.broadcast({ t: 'eph', kind, uid: c.uid, name: c.name, points: pts, sceneId: text(m.sceneId, 40) }, o => kind === 'ping' || o !== c)
       }
+      case 'travel': return this.travel(c, m)
+      case 'voice':
+        c.voice = m.on ? { muted: !!m.muted, fx: text(m.fx, 20) } : null
+        return this.voices()
+      case 'rtc': {
+        if (!c.voice || JSON.stringify(m.data ?? null).length > 20_000) return
+        const to = [...this.clients].find(o => o.cid === m.to && o.voice)
+        return to && this.send(to, { t: 'rtc', from: c.cid, data: m.data })
+      }
+      case 'voiceNote': {
+        this.gm(c)
+        const url = uploadUrl(m.url)
+        if (!url) throw new Refused('Gravação inválida.')
+        return this.post({ uid: c.uid, author: text(m.as, 60).trim() || 'Transmissão', text: '', audio: { url, fx: text(m.fx, 20) } })
+      }
+      case 'cue': {
+        this.gm(c)
+        if (!['title', 'speech', 'sfx', 'shake', 'focus'].includes(m.kind)) return
+        const cue: Cue = {
+          kind: m.kind, text: text(m.text, 400).trim(), name: text(m.name, 60).trim(), img: uploadUrl(m.img), sound: uploadUrl(m.sound) ?? text(m.sound, 20),
+          x: Number(m.x) || 0, y: Number(m.y) || 0, sceneId: text(m.sceneId, 40),
+        }
+        if ((cue.kind === 'title' || cue.kind === 'speech') && !cue.text) throw new Refused('Escreva o texto primeiro.')
+        if (cue.kind === 'speech') this.post({ uid: c.uid, author: cue.name || 'Voz', text: cue.text })
+        return this.broadcast({ t: 'cue', cue })
+      }
+      case 'ask': {
+        this.gm(c)
+        const to = (Array.isArray(m.to) ? m.to : []).map((u: unknown) => text(u, 40))
+        const ask: Ask = {
+          id: randomUUID(), label: text(m.label, 120).trim() || 'Teste', note: text(m.note, 200).trim(), formula: text(m.formula, 120),
+          traits: (Array.isArray(m.traits) ? m.traits : []).slice(0, 4).map((t: unknown) => text(t, 60)),
+        }
+        const hit = [...this.clients].filter(o => o.role === 'jogador' && (!to.length || to.includes(o.uid)))
+        if (!hit.length) throw new Refused('Nenhum jogador conectado para receber o pedido.')
+        this.post({ uid: c.uid, author: c.name, system: true, text: `Pediu um teste de ${ask.label} para ${[...new Set(hit.map(o => o.name))].join(', ')}.` })
+        for (const o of hit) this.send(o, { t: 'ask', ask })
+        return
+      }
       case 'invite':
         this.gm(c)
         this.state = { ...this.state, invite: newInvite() }
@@ -164,11 +214,11 @@ export class Room implements rules.World {
   }
 
   // ---- documentos ----
-  private write(d: Doc, data: any) {
+  private write(d: Doc, data: any) { this.store(d, data); this.sync() }
+  private store(d: Doc, data: any) {
     d.data = data
     d.rev = ++this.rev
     run('INSERT INTO docs VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET data = excluded.data', d.id, this.id, d.kind, JSON.stringify(data))
-    this.sync()
   }
   addDoc(kind: DocKind, data: any): Doc {
     const d: Doc = { id: randomUUID(), kind, rev: 0, data }
@@ -223,7 +273,7 @@ export class Room implements rules.World {
   private patchState(c: Client, patch: any) {
     this.gm(c)
     if (!patch || typeof patch !== 'object') return
-    const roots = new Set(['name', 'activeSceneId', 'combat', 'clocks', 'settings'])
+    const roots = new Set(['name', 'activeSceneId', 'combat', 'clocks', 'settings', 'curtain'])
     if (!Object.keys(patch).every(k => roots.has(k.split('.')[0]))) throw new Refused('Alteração inválida.')
     const next = applyPatch(this.state, patch)
     const n = (v: any) => Number.isFinite(v)
@@ -234,11 +284,33 @@ export class Room implements rules.World {
       && Array.isArray(next.clocks) && next.clocks.length <= 50
       && next.clocks.every(k => k && typeof k.id === 'string' && typeof k.name === 'string' && n(k.value) && n(k.max) && k.max >= 1 && k.max <= 50)
       && validFaces(next.settings?.faces)
+      && typeof next.curtain?.on === 'boolean' && typeof next.curtain.text === 'string' && next.curtain.text.length <= 200
     if (!ok || JSON.stringify(next).length > 300_000) throw new Refused('Alteração inválida.')
     const sceneChanged = next.activeSceneId !== this.state.activeSceneId
     this.state = next
     this.saveState()
     if (sceneChanged) this.sync()
+  }
+  /** Abre outra cena para todos e, se pedido, leva as peças dos jogadores ao ponto de chegada. */
+  private travel(c: Client, m: any) {
+    this.gm(c)
+    const target = this.docs.get(m.id) as Doc<Scene> | undefined
+    if (target?.kind !== 'scene') throw new Refused('Essa cena não existe mais.')
+    const from = this.state.activeSceneId
+    if (from === target.id && !m.bring) return
+    if (m.bring) {
+      const tokens = ([...this.docs.values()] as Doc<Token>[]).filter(d => d.kind === 'token')
+      const sheetOf = (t: Token) => (t.sheetId ? this.docs.get(t.sheetId) : undefined)
+      const party = tokens.filter(d => d.data.sceneId === from && (d.data.owners.length > 0 || sheetOf(d.data)?.data.owners.length > 0))
+      // Quem já tem peça na cena de destino reaproveita a de lá, para não duplicar
+      const moving = party.map(d => (from !== target.id && d.data.sheetId && tokens.find(o => o.data.sceneId === target.id && o.data.sheetId === d.data.sheetId)) || d)
+      const spots = gather(moving.map(d => d.data.size), target.data)
+      moving.forEach((d, i) => this.store(d, { ...d.data, sceneId: target.id, ...spots[i], vision: d.data.vision || (target.data.vision ? 12 : 0) }))
+    }
+    this.state = { ...this.state, activeSceneId: target.id }
+    this.broadcast({ t: 'travel', name: target.data.name })
+    this.saveState()
+    this.sync()
   }
   private endTurn(c: Client) {
     const { combat } = this.state

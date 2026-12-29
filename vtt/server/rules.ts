@@ -20,7 +20,7 @@ export const FIELDS: Record<DocKind, Record<string, (v: any) => boolean>> = (() 
     scene: {
       name: str(80), bg: img, color, width: num(100, 20_000), height: num(100, 20_000),
       grid: v => obj(v) && ['square', 'hex', 'none'].includes(v.type) && num(10, 1000)(v.size) && coord(v.offX) && coord(v.offY) && bool(v.visible),
-      cellDist: num(0.01, 10_000), cellUnit: str(12), snap: bool, vision: bool, order: num(-1e9, 1e9),
+      spawn: v => v === null || Boolean(point(v)), ambience: v => obj(v) && str(20)(v.effect) && str(20)(v.tint) && num(0, 1)(v.intensity) && bool(v.sound), cellDist: num(0.01, 10_000), cellUnit: str(12), snap: bool, vision: bool, order: num(-1e12, 1e12),
       fog: v => obj(v) && bool(v.enabled) && list(2000, s => obj(s) && ['reveal', 'hide'].includes(s.mode) && [s.x, s.y, s.w, s.h].every(coord))(v.shapes),
       walls: list(3000, w => obj(w) && point(w.a) && point(w.b)),
     },

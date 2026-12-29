@@ -156,3 +156,45 @@ test('mesa completa: mestre e jogador', async () => {
   await pl.until(() => pl.closed === 4001, 'removido')
   gm.ws.close()
 })
+
+test('direção de cena e voz', async () => {
+  const gmC = (await user('dire', 'mestre')).cookie, plC = (await user('caio', 'jogador')).cookie
+  const id = (await call('POST', '/api/tables', gmC, { name: 'Palco', system: 'assimilacao' })).body.id
+  const gm = new Conn(id, gmC)
+  await gm.until(() => gm.msgs.some(m => m.t === 'ready'), 'mestre')
+  await gm.refused({ op: 'ask', label: 'x', traits: [] }) // ninguém para responder
+  await call('POST', '/api/join', plC, { code: gm.state.invite })
+  const pl = new Conn(id, plC)
+  await pl.until(() => pl.msgs.some(m => m.t === 'ready'), 'jogador')
+  for (const op of [{ op: 'cue', kind: 'title', text: 'oi' }, { op: 'ask', label: 'x' }, { op: 'voiceNote', url: '/uploads/' + 'a'.repeat(32) }, { op: 'state', patch: { 'curtain.on': true } }]) await pl.refused(op)
+  gm.op({ op: 'cue', kind: 'speech', name: 'Velho', text: 'Corram.', img: 'https://evil/x.png' })
+  const cue = (await pl.until(() => pl.msgs.find(m => m.t === 'cue'), 'fala')).cue
+  assert.equal(cue.img, null, 'só imagens da mesa')
+  gm.op({ op: 'ask', to: [pl.me.id], label: 'Reação', traits: ['instintos.reacao'] })
+  assert.deepEqual((await pl.until(() => pl.msgs.find(m => m.t === 'ask'), 'pedido')).ask.traits, ['instintos.reacao'])
+  gm.op({ op: 'state', patch: { curtain: { on: true, text: 'Intervalo' } } })
+  await pl.until(() => pl.state.curtain?.on, 'cortina')
+  // Troca de cena leva o grupo e não traz as ameaças
+  const first = gm.state.activeSceneId, sc = gm.docs.get(first).data
+  const sh = await pl.create('sheet', { type: 'infectado', name: 'Noa', img: null, owners: [pl.me.id], shared: false, data: {} })
+  const hero = await pl.create('token', token(first, 105, { sheetId: sh })), foe = await gm.create('token', token(first, 385))
+  const next = await gm.create('scene', { ...sc, name: 'Metrô', order: Date.now() / 1000, vision: true, spawn: { x: 735, y: 735 } })
+  await pl.refused({ op: 'travel', id: next, bring: true })
+  gm.op({ op: 'travel', id: next, bring: true })
+  await pl.until(() => pl.state.activeSceneId === next && pl.docs.get(hero)?.data.sceneId === next, 'grupo chegou')
+  assert.deepEqual([pl.docs.get(hero).data.x, pl.docs.get(hero).data.y], [735, 735])
+  assert.equal(pl.docs.get(hero).data.vision, 12)
+  assert.ok(!pl.docs.has(foe) && !pl.docs.has(first))
+  // Sinalização de voz só entre quem está na chamada
+  const cid = (c: Conn) => c.msgs.find(m => m.t === 'hello').cid
+  gm.op({ op: 'voice', on: true, fx: 'radio' })
+  gm.op({ op: 'rtc', to: cid(pl), data: 'cedo' })
+  pl.op({ op: 'voice', on: true, fx: 'limpa' })
+  await gm.until(() => gm.msgs.some(m => m.t === 'voice' && m.peers.length === 2), 'dois na voz')
+  gm.op({ op: 'rtc', to: cid(pl), data: 'agora' })
+  await pl.until(() => pl.msgs.some(m => m.t === 'rtc'), 'sinal')
+  assert.deepEqual(pl.msgs.filter(m => m.t === 'rtc').map(m => [m.from, m.data]), [[cid(gm), 'agora']])
+  pl.ws.close()
+  await gm.until(() => gm.msgs.at(-1).t === 'voice' && gm.msgs.at(-1).peers.length === 1, 'saiu da voz')
+  gm.ws.close()
+})

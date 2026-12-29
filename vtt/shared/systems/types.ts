@@ -20,4 +20,8 @@ export interface RpgSystem {
   /** Dados de símbolos; ausente em sistemas só numéricos. */
   symbolDice?: { faces: FaceTable; symbols: SymbolDef[]; defaultKeep: number }
   quickDice: string[]
+  /** Grupos de traços que formam um teste. Um teste usa até um traço de cada grupo exclusivo. */
+  traits?: { id: string; label: string; die: string; slot: string; items: Record<string, string> }[]
+  /** Sucessos perdidos pelo estado atual do personagem. */
+  penalty?(data: Json): number
 }

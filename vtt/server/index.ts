@@ -52,6 +52,7 @@ function reply(res: ServerResponse, status: number, body: unknown, headers: Reco
 
 /** O tipo vem do conteúdo, nunca do nome do arquivo. SVG fica de fora porque pode carregar script. */
 function sniff(b: Buffer): string | null {
+  if (b.length < 8) return null
   const s = b.subarray(0, 16).toString('latin1')
   if (s.startsWith('\x89PNG')) return 'image/png'
   if (s.startsWith('\xff\xd8\xff')) return 'image/jpeg'
@@ -61,7 +62,8 @@ function sniff(b: Buffer): string | null {
   if (s.startsWith('OggS')) return 'audio/ogg'
   if (s.startsWith('fLaC')) return 'audio/flac'
   if (s.startsWith('ID3') || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return 'audio/mpeg'
-  if (s.slice(4, 8) === 'ftyp' && s.slice(8, 11) === 'M4A') return 'audio/mp4'
+  if (s.slice(4, 8) === 'ftyp' && /^(M4A|iso|mp4)/.test(s.slice(8, 11))) return 'audio/mp4' // Safari grava voz assim
+  if (b.readUInt32BE(0) === 0x1a45dfa3) return 'audio/webm'
   return null
 }
 
@@ -194,7 +196,7 @@ function page(req: IncomingMessage, res: ServerResponse, path: string) {
 }
 
 const CSP = [
-  "default-src 'self'", "img-src 'self' data: blob:", "media-src 'self' https:", "style-src 'self' 'unsafe-inline'",
+  "default-src 'self'", "img-src 'self' data: blob:", "media-src 'self' blob: https:", "style-src 'self' 'unsafe-inline'",
   "script-src 'self' https://www.youtube.com https://open.spotify.com https://*.spotifycdn.com",
   'frame-src https://www.youtube.com https://www.youtube-nocookie.com https://open.spotify.com',
   "connect-src 'self'", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'self'",

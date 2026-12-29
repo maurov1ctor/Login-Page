@@ -58,9 +58,10 @@ export function rollPool(pool: PoolPart[], faces: FaceTable, keep: number, rng: 
     }
   }
   if (!dice.length) throw new Error('Escolha pelo menos um dado.')
+  const max = Math.max(1, Math.min(dice.length, Math.trunc(keep) || 1))
   return {
-    mode: 'symbols', label, dice, kept: [], penalty,
-    keep: Math.max(1, Math.min(dice.length, Math.trunc(keep) || 1)),
+    mode: 'symbols', label, dice, penalty, keep: max,
+    kept: dice.length <= max ? dice.map((_, i) => i) : [], // sem escolha a fazer
     formula: parts.map(p => `${p.count}${p.die}`).join(' + '),
   }
 }

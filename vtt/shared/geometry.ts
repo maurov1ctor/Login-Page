@@ -97,3 +97,26 @@ export function visionPolygon(o: Point, radius: number, walls: Wall[]): Point[] 
     return { x: o.x + dx * t, y: o.y + dy * t }
   })
 }
+
+/** Lugares em volta do ponto de chegada, um por peça, sem atravessar paredes nem sair do mapa. */
+export function gather(sizes: number[], s: Pick<Scene, 'grid' | 'width' | 'height' | 'walls' | 'spawn' | 'snap'>): Point[] {
+  const center = s.spawn ?? { x: s.width / 2, y: s.height / 2 }
+  const placed: { p: Point; size: number }[] = []
+  for (const size of sizes) {
+    let best: Point | null = null
+    for (let ring = 0; ring <= 12 && !best; ring++) {
+      const n = Math.max(1, ring * 8)
+      for (let i = 0; i < n && !best; i++) {
+        const a = (i / n) * Math.PI * 2
+        const raw = { x: center.x + Math.cos(a) * ring * s.grid.size, y: center.y + Math.sin(a) * ring * s.grid.size }
+        const p = s.snap ? snapCenter(raw, size, s) : raw
+        const half = (size * s.grid.size) / 2 - 1
+        const inside = p.x >= half && p.y >= half && p.x <= s.width - half && p.y <= s.height - half
+        const free = placed.every(o => dist(o.p, p) >= ((o.size + size) / 2) * s.grid.size * 0.85)
+        if (inside && free && !pathBlocked(center, p, s.walls)) best = p
+      }
+    }
+    placed.push({ p: best ?? center, size })
+  }
+  return placed.map(o => o.p)
+}

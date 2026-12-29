@@ -1,8 +1,10 @@
-import { EyeOff, MapPin, Megaphone, Plus, Trash2, Upload } from 'lucide-react'
+import { DoorOpen, EyeOff, Flag, MapPin, Megaphone, Plus, Trash2, Upload } from 'lucide-react'
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { blankSceneData } from '../defaults.ts'
 import type { Scene } from '../../../shared/types.ts'
 import { api, uploadFile, type Asset } from '../api.ts'
+import { importMap } from '../import.ts'
+import { Ruins } from '../Ruins.tsx'
 import { useConn } from '../store.ts'
 import { Check, NumInput, TextArea, TextInput } from '../ui.tsx'
 
@@ -47,43 +49,64 @@ export function Sheets({ open, place }: { open: (id: string) => void; place: (v:
     </div>)
 }
 
-export function Scenes({ viewing, view }: { viewing: string | null; view: (id: string) => void }) {
+export function Scenes({ viewing, view, markSpawn }: { viewing: string | null; view: (id: string) => void; markSpawn: () => void }) {
   const conn = useConn()
+  const [bring, setBring] = useState(true)
+  const [over, setOver] = useState(false)
+  const [busy, setBusy] = useState('')
+  const pick = useRef<HTMLInputElement>(null)
   const scenes = conn.list('scene').sort((a, b) => (a.data.order ?? 0) - (b.data.order ?? 0))
   const cur = conn.get('scene', viewing)
   const s = cur?.data
   const set = (patch: Record<string, unknown>) => conn.update(viewing!, patch)
+  const bringIn = async (files: File[]) => {
+    let last = ''
+    for (const [i, f] of files.entries()) {
+      setBusy(files.length > 1 ? `Importando ${i + 1} de ${files.length}…` : 'Importando…')
+      try { last = await conn.create('scene', { ...await importMap(conn.id, f), order: Date.now() / 1000 + i }) } catch (e) { conn.notify(`${f.name}: ${(e as Error).message}`) }
+    }
+    setBusy('')
+    if (last) { view(last); markSpawn() }
+  }
+  const cols = s ? Math.round(s.width / s.grid.size * 10) / 10 : 0
   return (
     <div className="panel">
-      <button onClick={async () => view(await conn.create('scene', blankSceneData(`Cena ${scenes.length + 1}`, Date.now() / 1000)))}><Plus size={15} />Nova cena</button>
-      <ul className="cards">{scenes.map(d => (
-        <li key={d.id} className={d.id === viewing ? 'on' : ''}>
-          <button className="card" onClick={() => view(d.id)}>
-            {d.data.bg ? <img src={d.data.bg} alt="" /> : <span className="avatar" style={{ background: d.data.color }} />}
-            <span><b>{d.data.name}</b><small>{d.id === conn.state.activeSceneId ? 'Os jogadores estão aqui' : 'Só você vê'}</small></span>
-          </button>
-          {d.id !== conn.state.activeSceneId && <>
-            <button onClick={() => { conn.patchState({ activeSceneId: d.id }); view(d.id) }}>Abrir para todos</button>
-            <button className="icon" aria-label={`Apagar ${d.data.name}`} onClick={() => confirm(`Apagar a cena ${d.data.name} e tudo que está nela?`) && conn.remove(d.id)}><Trash2 size={16} /></button></>}
-        </li>))}</ul>
-      {s && <section className="settings"><h3>Ajustes de {s.name}</h3>
+      <button className={`dropzone ${over ? 'over' : ''}`} disabled={!!busy} onClick={() => pick.current!.click()} onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
+        onDrop={e => { e.preventDefault(); setOver(false); void bringIn([...e.dataTransfer.files]) }}>
+        <Upload size={22} /><b>{busy || 'Importar mapas'}</b><small>Solte imagens aqui ou clique. Também aceita .dd2vtt e .uvtt, com paredes e portas.</small></button>
+      <input ref={pick} type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif,.dd2vtt,.uvtt,.df2vtt" onChange={e => { const f = [...e.target.files ?? []]; e.target.value = ''; void bringIn(f) }} />
+      <Check checked={bring} onChange={setBring}>Levar o grupo junto ao trocar de cena</Check>
+      <ul className="scenes">{scenes.map(d => {
+        const live = d.id === conn.state.activeSceneId
+        return (
+          <li key={d.id} className={`${d.id === viewing ? 'on' : ''} ${live ? 'live' : ''}`}>
+            <button className="scene-face" onClick={() => view(d.id)} aria-label={`Ver ${d.data.name}`} style={{ background: d.data.color }}>{d.data.bg ? <img src={d.data.bg} alt="" loading="lazy" /> : <Ruins seed={d.id} />}<b>{d.data.name}</b>{live && <em>O grupo está aqui</em>}</button>
+            {!live && <div className="row"><button className="primary" onClick={() => { conn.op({ op: 'travel', id: d.id, bring }); view(d.id) }}><DoorOpen size={16} />{bring ? 'Ir para cá com o grupo' : 'Abrir para todos'}</button>
+              <button className="icon" aria-label={`Apagar ${d.data.name}`} onClick={() => confirm(`Apagar a cena ${d.data.name} e tudo que está nela?`) && conn.remove(d.id)}><Trash2 size={16} /></button></div>}
+          </li>)
+      })}</ul>
+      <button onClick={async () => { view(await conn.create('scene', blankSceneData(`Cena ${scenes.length + 1}`, Date.now() / 1000))); markSpawn() }}><Plus size={15} />Cena sem mapa</button>
+      {s && <section className="settings" key={viewing}><h3>Ajustes de {s.name}</h3>
         <label>Nome<TextInput value={s.name} onCommit={v => v.trim() && set({ name: v })} /></label>
-        <div className="row"><ImagePick label={s.bg ? 'Trocar mapa' : 'Enviar mapa'} onPick={url => fitToImage(url, s, set)} />{s.bg && <button className="link" onClick={() => set({ bg: null })}>Tirar mapa</button>}</div>
-        <div className="grid2">
-          <label>Largura (px)<NumInput min={100} max={20000} value={s.width} onCommit={v => set({ width: v })} /></label>
-          <label>Altura (px)<NumInput min={100} max={20000} value={s.height} onCommit={v => set({ height: v })} /></label>
-          <label>Grade<select value={s.grid.type} onChange={e => set({ 'grid.type': e.target.value })}><option value="square">Quadrada</option><option value="hex">Hexagonal</option><option value="none">Sem grade</option></select></label>
-          <label>Célula (px)<NumInput min={10} max={1000} value={s.grid.size} onCommit={v => set({ 'grid.size': v })} /></label>
-          <label>Deslocar X<NumInput value={s.grid.offX} onCommit={v => set({ 'grid.offX': v })} /></label>
-          <label>Deslocar Y<NumInput value={s.grid.offY} onCommit={v => set({ 'grid.offY': v })} /></label>
-          <label>Cada célula vale<NumInput min={0.01} max={10000} value={s.cellDist} onCommit={v => set({ cellDist: v })} /></label>
-          <label>Unidade<TextInput maxLength={12} value={s.cellUnit} onCommit={v => set({ cellUnit: v })} /></label>
-        </div>
-        <label>Cor do fundo<input type="color" value={s.color} onChange={e => set({ color: e.target.value })} /></label>
+        <div className="row"><button onClick={markSpawn}><Flag size={15} />{s.spawn ? 'Mudar a chegada do grupo' : 'Marcar a chegada do grupo'}</button>
+          {viewing === conn.state.activeSceneId && <button onClick={() => conn.op({ op: 'travel', id: viewing, bring: true })}>Reunir o grupo na chegada</button>}</div>
+        <label>Quantas células o mapa tem de largura?<NumInput min={1} max={500} value={cols} onCommit={v => set({ 'grid.size': Math.max(10, Math.min(1000, s.width / v)) })} /></label>
+        <label>Grade<select value={s.grid.type} onChange={e => set({ 'grid.type': e.target.value })}><option value="square">Quadrada</option><option value="hex">Hexagonal</option><option value="none">Sem grade</option></select></label>
         <Check checked={s.grid.visible} onChange={v => set({ 'grid.visible': v })}>Mostrar a grade</Check>
-        <Check checked={s.snap} onChange={v => set({ snap: v })}>Encaixar peças na grade</Check>
-        <Check checked={s.fog.enabled} onChange={v => set({ 'fog.enabled': v })}>Névoa de guerra (revele com a ferramenta de névoa)</Check>
-        <Check checked={s.vision} onChange={v => set({ vision: v })}>Visão por peça (cada jogador vê só o que a própria peça enxerga)</Check>
+        <Check checked={s.fog.enabled} onChange={v => set({ 'fog.enabled': v })}>Névoa: você revela as áreas aos poucos</Check>
+        <Check checked={s.vision} onChange={v => set({ vision: v })}>Visão: cada um vê só o que a própria peça enxerga</Check>
+        <details className="settings"><summary>Ajustes finos</summary>
+          <div className="row"><ImagePick label={s.bg ? 'Trocar imagem' : 'Colocar imagem'} onPick={url => fitToImage(url, s, set)} />{s.bg && <button className="link" onClick={() => set({ bg: null })}>Tirar imagem</button>}</div>
+          <div className="grid2">
+            <label>Largura (px)<NumInput min={100} max={20000} value={s.width} onCommit={v => set({ width: v })} /></label>
+            <label>Altura (px)<NumInput min={100} max={20000} value={s.height} onCommit={v => set({ height: v })} /></label>
+            <label>Mover grade X<NumInput value={s.grid.offX} onCommit={v => set({ 'grid.offX': v })} /></label>
+            <label>Mover grade Y<NumInput value={s.grid.offY} onCommit={v => set({ 'grid.offY': v })} /></label>
+            <label>Cada célula vale<NumInput min={0.01} max={10000} value={s.cellDist} onCommit={v => set({ cellDist: v })} /></label>
+            <label>Unidade<TextInput maxLength={12} value={s.cellUnit} onCommit={v => set({ cellUnit: v })} /></label>
+          </div>
+          <label>Cor do chão<input type="color" value={s.color} onChange={e => set({ color: e.target.value })} /></label>
+          <Check checked={s.snap} onChange={v => set({ snap: v })}>Encaixar peças na grade</Check></details>
       </section>}
     </div>)
 }

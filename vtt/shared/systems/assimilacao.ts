@@ -73,4 +73,10 @@ export const assimilacao: RpgSystem = {
     },
   },
   quickDice: ['d6', 'd10', 'd12'],
+  traits: [
+    { id: 'instintos', label: 'Instintos', die: 'd6', slot: 'instinto', items: INSTINTOS },
+    { id: 'conhecimentos', label: 'Conhecimentos', die: 'd10', slot: 'aptidao', items: CONHECIMENTOS },
+    { id: 'praticas', label: 'Práticas', die: 'd10', slot: 'aptidao', items: PRATICAS },
+  ],
+  penalty: data => saude(data).penalidade,
 }

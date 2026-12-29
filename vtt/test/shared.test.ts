@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { countSymbols, parsePool, rollFormula, rollPool } from '../shared/dice.ts'
-import { canSeePoint, cells, fogReveals, pathBlocked, snapCenter, visionPolygon } from '../shared/geometry.ts'
+import { canSeePoint, cells, fogReveals, gather, pathBlocked, snapCenter, visionPolygon } from '../shared/geometry.ts'
 import { musicPosition, neighborTrack, parseMusicUrl } from '../shared/music.ts'
 import { assimilacao, saude } from '../shared/systems/assimilacao.ts'
 
@@ -62,4 +62,11 @@ test('paredes, portas e névoa', () => {
   assert.ok(Math.max(...visionPolygon(A, 500, [w]).filter(p => Math.abs(p.y - 50) < 5 && p.x > 0).map(p => p.x)) <= 50.01)
   const fog = { enabled: true, shapes: [{ mode: 'reveal', x: 0, y: 0, w: 100, h: 100 }, { mode: 'hide', x: 0, y: 0, w: 20, h: 20 }] } as any
   assert.deepEqual([fogReveals({ x: 50, y: 50 }, fog), fogReveals({ x: 10, y: 10 }, fog), fogReveals({ x: 200, y: 1 }, fog)], [true, false, false])
+})
+test('chegada do grupo: sem sobrepor, sem atravessar parede, dentro do mapa', () => {
+  const s = { grid, width: 700, height: 700, snap: true, spawn: { x: 105, y: 105 }, walls: [{ a: { x: 210, y: 0 }, b: { x: 210, y: 700 } }] }
+  const ps = gather([1, 1, 1, 2, 1, 1], s)
+  assert.deepEqual(ps[0], s.spawn)
+  assert.equal(new Set(ps.map(p => `${p.x},${p.y}`)).size, 6)
+  assert.ok(ps.every(p => p.x > 0 && p.x < 210 && p.y > 0))
 })

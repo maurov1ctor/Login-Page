@@ -1,7 +1,9 @@
 import { createContext, useContext, useSyncExternalStore } from 'react'
 import { applyPatch } from '../../shared/patch.ts'
 import { getSystem } from '../../shared/systems/index.ts'
-import type { Doc, DocKind, Journal, Member, Message, Role, Scene, Sheet, TableState, Token } from '../../shared/types.ts'
+import type { Ask, Cue, Doc, DocKind, Journal, Member, Message, Role, Scene, Sheet, TableState, Token } from '../../shared/types.ts'
+
+import { Voice } from './voice.ts'
 
 export interface Eph { kind: 'ping' | 'ruler'; uid: string; name: string; points: { x: number; y: number }[]; sceneId: string; at: number }
 type Kinds = { scene: Scene; token: Token; sheet: Sheet; journal: Journal; drawing: import('../../shared/types.ts').Drawing }
@@ -19,10 +21,18 @@ export class TableConn {
   toast: { text: string; key: number } | null = null
   shown: { id: string; key: number } | null = null
   eph = new Map<string, Eph>()
+  cue: (Cue & { key: number }) | null = null
+  asks: Ask[] = []
+  travel: { name: string; key: number } | null = null
+  cid = ''
+  ice: RTCIceServer[] = []
+  voice = new Voice(this)
+  /** Última mensagem recebida ao vivo (não vinda do histórico). */
+  fresh: Message | null = null
   private ws!: WebSocket
   private version = 0
   private subs = new Set<() => void>()
-  private refs = new Map<string, (id: string) => void>()
+  private refs = new Map<string, { ok: (id: string) => void; fail: (e: Error) => void }>()
   private offset = 0
   private bestRtt = Infinity
   private retry = 0
@@ -41,19 +51,26 @@ export class TableConn {
       this.emit()
     }
   }
-  destroy() { this.dead = true; clearTimeout(this.timer); this.ws.close() }
+  destroy() { this.dead = true; this.voice.destroy(); clearTimeout(this.timer); this.ws.close() }
   subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f) } }
   snapshot = () => this.version
+  touch() { this.emit() }
   private emit() { this.version++; this.subs.forEach(f => f()) }
 
   private receive(m: any) {
     switch (m.t) {
       case 'hello':
+        this.cid = m.cid; this.ice = m.ice
         this.me = m.me; this.state = m.state; this.messages = m.messages
         this.docs = new Map(); this.bestRtt = Infinity; this.offset = m.now - Date.now()
         for (let i = 0; i < 4; i++) setTimeout(() => this.op({ op: 'time', sent: performance.now() }), i * 400)
         return
-      case 'ready': this.status = 'ready'; this.retry = 0; break
+      case 'ready': this.status = 'ready'; this.retry = 0; this.voice.reconnected(); break
+      case 'voice': this.voice.sync(m.peers); break
+      case 'rtc': this.voice.signal(m.from, m.data); return
+      case 'cue': this.cue = { ...m.cue, key: performance.now() }; break
+      case 'travel': this.travel = { name: m.name, key: performance.now() }; break
+      case 'ask': this.asks = [...this.asks, m.ask]; break
       case 'time': {
         const rtt = performance.now() - m.sent
         if (rtt < this.bestRtt) { this.bestRtt = rtt; this.offset = m.now + rtt / 2 - Date.now() }
@@ -71,12 +88,13 @@ export class TableConn {
       case 'message': {
         const i = this.messages.findIndex(x => x.id === m.message.id)
         this.messages = i < 0 ? [...this.messages.slice(-400), m.message] : this.messages.with(i, m.message)
+        this.fresh = m.message
         break
       }
       case 'cleared': this.messages = []; break
-      case 'created': this.refs.get(m.ref)?.(m.id); this.refs.delete(m.ref); return
+      case 'created': this.refs.get(m.ref)?.ok(m.id); this.refs.delete(m.ref); return
       case 'show': this.shown = { id: m.id, key: Date.now() }; break
-      case 'error': return this.notify(m.message)
+      case 'error': this.refs.get(m.ref)?.fail(new Error(m.message)); this.refs.delete(m.ref); return this.notify(m.message)
       case 'eph':
         if (m.points.length) this.eph.set(m.uid + m.kind, { ...m, at: performance.now() })
         else this.eph.delete(m.uid + m.kind)
@@ -97,7 +115,9 @@ export class TableConn {
   list<K extends DocKind>(kind: K): Doc<Kinds[K]>[] { return [...this.docs.values()].filter(d => d.kind === kind) }
   create<K extends DocKind>(kind: K, data: Partial<Kinds[K]>): Promise<string> {
     const ref = Math.random().toString(36).slice(2)
-    return new Promise(res => { this.refs.set(ref, res); this.op({ op: 'create', kind, data, ref }) })
+    const made = new Promise<string>((ok, fail) => { this.refs.set(ref, { ok, fail }); this.op({ op: 'create', kind, data, ref }) })
+    made.catch(() => {}) // a recusa já aparece como aviso na tela
+    return made
   }
   update(id: string, patch: Record<string, unknown>) {
     const d = this.docs.get(id)

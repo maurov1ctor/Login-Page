@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { getSystem, SYSTEMS } from '../../shared/systems/index.ts'
+import { Ruins } from './Ruins.tsx'
 import { api, go, type TableInfo, type User } from './api.ts'
 
 export function Lobby({ user, onLogout, notice }: { user: User; onLogout: () => void; notice: string }) {
@@ -22,7 +23,7 @@ export function Lobby({ user, onLogout, notice }: { user: User; onLogout: () => 
     </form>)
   return (
     <main className="lobby">
-      <header><h1>Olá, {user.name}</h1><span className="role">Conta de {user.kind}</span>
+      <header><Ruins seed="abrigo" light="aurora" /><h1>Olá, {user.name}</h1><span className="role">Conta de {user.kind}</span>
         <button className="link" onClick={() => act(async () => { await api('POST', '/logout'); onLogout() })}>Sair</button></header>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="lobby-cols">
@@ -32,6 +33,7 @@ export function Lobby({ user, onLogout, notice }: { user: User; onLogout: () => 
           <ul className="tables">{tables?.map(t => (
             <li key={t.id}>
               <button onClick={() => go(`/mesa/${t.id}`)}>
+                <Ruins seed={t.id} />
                 <strong>{t.name}</strong>
                 <span>{getSystem(t.system).name}. {t.role === 'mestre' ? 'Você é o mestre.' : `Mestre: ${t.gm}.`} {t.people} {t.people === 1 ? 'pessoa' : 'pessoas'}.</span>
               </button>

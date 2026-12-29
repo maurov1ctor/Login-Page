@@ -3,6 +3,7 @@ import { assimilacao } from '../../shared/systems/assimilacao.ts'
 import type { Role } from '../../shared/types.ts'
 import { api, type User } from './api.ts'
 import { Die } from './glyphs.tsx'
+import { Ruins } from './Ruins.tsx'
 
 const { faces, symbols } = assimilacao.symbolDice!
 const START = [{ die: 'd6', face: 'S' }, { die: 'd10', face: 'SA' }, { die: 'd12', face: 'SSPP' }]
@@ -28,12 +29,13 @@ export function Login({ onUser, invited }: { onUser: (u: User) => void; invited:
   }
   return (
     <main className="login">
+      <Ruins seed="abrigo" light="aurora" />
       <section className="login-hero">
-        <button className="hero-dice" onClick={reroll} aria-label="Rolar os dados">
-          {dice.map((d, i) => <span key={`${i}-${turn}`} className={turn ? 'tumble' : ''} style={{ animationDelay: `${i * 70}ms` }}><Die {...d} symbols={symbols} size={150} /></span>)}
-        </button>
         <h1>A mata tomou a cidade. Sua mesa continua de pé.</h1>
-        <p>Mapa, fichas, dados e trilha sonora para jogar Assimilação RPG à distância.</p>
+        <p>Reúna o grupo, abra o mapa e jogue Assimilação RPG de onde cada um estiver.</p>
+        <button className="hero-dice" onClick={reroll} aria-label="Rolar os dados">
+          {dice.map((d, i) => <span key={`${i}-${turn}`} className={turn ? 'tumble' : ''} style={{ animationDelay: `${i * 70}ms` }}><Die {...d} symbols={symbols} size={110} /></span>)}
+        </button>
       </section>
       <form className="login-form" onSubmit={submit}>
         <h2>{creating ? 'Criar conta' : 'Entrar'}</h2>

@@ -2,6 +2,7 @@ import { EyeOff, Send, Trash2 } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { countSymbols } from '../../../shared/dice.ts'
 import type { Message } from '../../../shared/types.ts'
+import { VOICE_FX } from '../fx.ts'
 import { Die, Glyph } from '../glyphs.tsx'
 import { useConn, type TableConn } from '../store.ts'
 import { Check, Stepper } from '../ui.tsx'
@@ -43,10 +44,11 @@ const Line = memo(function Line({ m, conn, members }: { m: Message; conn: TableC
   void members
   const to = m.to && (m.to === conn.me.id ? 'você' : conn.members.find(x => x.id === m.to)?.name)
   return (
-    <li className={`msg ${m.to ? 'whisper' : ''} ${m.secret ? 'secret' : ''}`}>
+    <li className={`msg ${m.to ? 'whisper' : ''} ${m.secret ? 'secret' : ''} ${m.system ? 'system' : ''}`}>
       <header><b>{m.author}</b>{to && <span>para {to}</span>}{m.secret && <span><EyeOff size={13} /> só o mestre vê</span>}
         <time>{new Date(m.ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time></header>
       {m.text && <p>{m.text}</p>}
+      {m.audio && <div className="note"><span>{VOICE_FX[m.audio.fx]?.caption || 'Mensagem de voz'}</span><audio controls preload="none" src={m.audio.url} /></div>}
       {m.roll && <RollCard m={m} conn={conn} />}
     </li>)
 })
@@ -78,7 +80,7 @@ export function Chat() {
         {!conn.messages.length && <li className="empty">Ainda não há mensagens. Escreva algo ou role os dados abaixo.</li>}
         {conn.messages.map(m => <Line key={m.id} m={m} conn={conn} members={conn.members} />)}
       </ol>
-      <div className="tray">
+      {conn.gm && <div className="tray">
         <div className="tray-dice">
           {conn.system.quickDice.map(d => (
             <div key={d} className={pool[d] ? 'on' : ''}>
@@ -94,7 +96,7 @@ export function Chat() {
           {any && <button className="link" onClick={() => setPool({})}>Limpar</button>}
           {conn.gm && !any && <button className="icon" aria-label="Apagar o histórico" onClick={() => confirm('Apagar todo o histórico do chat?') && conn.op({ op: 'clearChat' })}><Trash2 size={15} /></button>}
         </div>
-      </div>
+      </div>}
       <form className="say" onSubmit={e => { e.preventDefault(); if (text.trim()) { conn.op({ op: 'chat', text, as }); setText(''); stick.current = true } }}>
         {mine.length > 0 && <select aria-label="Falar como" value={as} onChange={e => setAs(e.target.value)}><option value="">{conn.me.name}</option>{mine.map(s => <option key={s.id}>{s.data.name}</option>)}</select>}
         <input aria-label="Mensagem" placeholder={`Mensagem ou /r ${sym ? '2d6+1d10' : '1d20+3'}`} value={text} maxLength={4000} onChange={e => setText(e.target.value)} />

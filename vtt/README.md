@@ -22,6 +22,9 @@ Testes: `npm test`. Tipos: `npm run typecheck`.
 ## O que tem
 
 - **Mapa:** cenas, grade quadrada ou hexagonal, peças, régua, apontador, desenhos, névoa, paredes, portas e visão por peça.
+- **Cenas:** importe várias imagens de uma vez ou arquivos `.dd2vtt`/`.uvtt` (paredes e portas vêm junto). Marque a **chegada do grupo** e use "Ir para cá com o grupo": todos mudam de mapa e as peças dos jogadores se organizam em volta do ponto, sem atravessar paredes.
+- **Direção (mestre):** voz com efeito ao vivo ou gravada, clima e luz, sons, falas de personagem, título na tela, cortina e pedidos de teste que o jogador responde com um toque.
+- **Voz da mesa:** conversa por áudio, com opção de só ouvir.
 - **Dados:** símbolos de Assimilação ou fórmulas (`2d20kh1+5`), rolados no servidor, com opção secreta.
 - **Fichas:** Infectado, Ameaça e uma ficha genérica. Arraste para o mapa e a barra de saúde acompanha.
 - **Conflito:** ordem de ação e contagens de objetivos, com itens ocultos.
@@ -42,6 +45,12 @@ Mapa: roda do mouse aproxima, espaço ou botão direito arrasta, Shift seleciona
 - **YouTube:** alguns vídeos não permitem tocar em outros sites. Playlists tocam para todos, mas sem sincronia exata.
 - O navegador pode pedir um clique em "Ouvir com a mesa" antes de liberar o som.
 
+## Voz
+
+- O navegador só libera o microfone em **HTTPS** ou em `localhost`. Para jogar pela internet, publique com HTTPS.
+- Segure o botão ou a tecla **V** para falar com o efeito. Quem usa Discord pode ficar mudo lá enquanto transmite, com os jogadores em "Só ouvir" na mesa.
+- O áudio vai direto de um navegador para o outro, então os participantes podem descobrir o IP uns dos outros. Redes mais fechadas precisam de um servidor TURN em `ICE_SERVERS`.
+
 ## Hospedar
 
 Um processo só. Tudo que importa fica em `data/` (banco SQLite e arquivos): use disco persistente e faça backup.
@@ -54,6 +63,7 @@ docker build -t mesa . && docker run -p 3000:3000 -v mesa:/app/data mesa
 | --- | --- |
 | `PORT` | Porta (padrão 3000) |
 | `DATA_DIR` | Pasta dos dados |
+| `ICE_SERVERS` | JSON com servidores STUN/TURN da voz, como `[{"urls":"turn:exemplo","username":"u","credential":"s"}]` |
 | `COOKIE_SECURE=1` | Ligue quando usar HTTPS |
 | `TRUST_PROXY=1` | Ligue atrás de um proxy reverso, que deve repassar `Host` e WebSocket |
 

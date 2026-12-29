@@ -22,7 +22,10 @@ export interface Scene {
   vision: boolean
   walls: Wall[]
   order: number
+  ambience?: Ambience
+  spawn?: Point | null // onde o grupo aparece ao chegar
 }
+export interface Ambience { effect: string; tint: string; intensity: number; sound: boolean }
 export interface Token {
   sceneId: string
   name: string
@@ -85,6 +88,7 @@ export interface TableState {
   clocks: Clock[]
   music: Music
   settings: Settings
+  curtain: { on: boolean; text: string }
 }
 export interface Member { id: string; name: string; role: Role; online: boolean }
 
@@ -109,4 +113,20 @@ export interface Message {
   secret?: boolean // só o autor e o mestre
   to?: string | null // sussurro
   system?: boolean
+  audio?: { url: string; fx: string } // mensagem de voz
 }
+
+/** Momento de cena disparado pelo mestre. Não é gravado. */
+export interface Cue {
+  kind: 'title' | 'speech' | 'sfx' | 'shake' | 'focus'
+  text: string
+  name: string
+  img: string | null
+  sound: string // nome do som sintetizado ou /uploads/...
+  x: number
+  y: number
+  sceneId: string
+}
+/** Pedido de teste do mestre. */
+export interface Ask { id: string; label: string; traits: string[]; formula: string; note: string }
+export interface VoicePeer { cid: string; uid: string; name: string; muted: boolean; fx: string }
