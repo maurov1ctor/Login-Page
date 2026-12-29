@@ -61,7 +61,7 @@ export function Chat() {
   const stick = useRef(true)
   useLayoutEffect(() => { if (stick.current) list.current!.scrollTop = list.current!.scrollHeight }, [conn.messages])
   const mine = conn.list('sheet').filter(s => s.data.owners.includes(conn.me.id) || (conn.gm && s.data.type !== 'infectado'))
-  useEffect(() => { if (!conn.gm && mine.length === 1 && !as) setAs(mine[0].data.name) }, [mine.length])
+  useEffect(() => { if (!conn.gm && mine.length === 1) setAs(mine[0].data.name) }, [mine[0]?.data.name, mine.length])
   const sym = conn.system.symbolDice
   return (
     <div className="panel chat">
