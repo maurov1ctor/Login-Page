@@ -3,40 +3,43 @@ import type { RpgSystem } from './types.ts'
 
 // Módulo de fã. Traz só a estrutura da ficha e a mecânica; nenhum texto do livro.
 export const INSTINTOS = {
-  reacao: 'Reação', percepcao: 'Percepção', sagacidade: 'Sagacidade',
-  potencia: 'Potência', influencia: 'Influência', resolucao: 'Resolução',
+  influencia: 'Influência', percepcao: 'Percepção', potencia: 'Potência',
+  reacao: 'Reação', resolucao: 'Resolução', sagacidade: 'Sagacidade',
 }
 export const CONHECIMENTOS = {
-  agrario: 'Agrário', biologico: 'Biológico', exato: 'Exato',
-  medicina: 'Medicina', social: 'Social', artistico: 'Artístico',
+  biologia: 'Biologia', erudicao: 'Erudição', engenharia: 'Engenharia',
+  geografia: 'Geografia', medicina: 'Medicina', seguranca: 'Segurança',
 }
 export const PRATICAS = {
-  esportivas: 'Esportivas', ferramentas: 'Ferramentas', oficios: 'Ofícios',
-  armas: 'Armas', veiculos: 'Veículos', infiltracao: 'Infiltração',
+  armas: 'Armas', atletismo: 'Atletismo', expressao: 'Expressão',
+  furtividade: 'Furtividade', manufaturas: 'Manufaturas', sobrevivencia: 'Sobrevivência',
 }
-/** Do nível 5 ao 0. `perde` são Sucessos; com `escolha`, pode ser Adaptação no lugar. */
-export const NIVEIS_SAUDE: { nome: string; perde: number; escolha?: boolean }[] = [
-  { nome: 'Saudável', perde: 0 }, { nome: 'Ferido', perde: 0 }, { nome: 'Nível 3', perde: 1, escolha: true },
-  { nome: 'Nível 2', perde: 1 }, { nome: 'Nível 1', perde: 2 }, { nome: 'Morto', perde: 0 },
+/** Do nível 6 ao 1. `perde` são Sucessos; `anula` é quanta Adaptação cancela a perda. */
+export const NIVEIS_SAUDE = [
+  { nome: 'Saudável', perde: 0, anula: 0 }, { nome: 'Escoriação', perde: 0, anula: 0 },
+  { nome: 'Laceração', perde: 1, anula: 1 }, { nome: 'Ferimentos', perde: 1, anula: 1 },
+  { nome: 'Debilitação', perde: 2, anula: 1 }, { nome: 'Incapacitação', perde: 2, anula: 2 },
 ]
+/** Categorias de Assimilação e o símbolo que paga por elas. */
+export const TIPOS_ASSIMILACAO = [['evolutiva', 'Evolutiva', 'S'], ['adaptativa', 'Adaptativa', 'A'], ['inoportuna', 'Inoportuna', 'P'], ['singular', 'Singular', '']] as const
 export const CABO_TOTAL = 10
 
 const each = (keys: object, v: number) => Object.fromEntries(Object.keys(keys).map(k => [k, v]))
 
-export interface Saude { porNivel: number; max: number; nivel: number; nome: string; penalidade: number; escolha: boolean; resta: number }
+export interface Saude { porNivel: number; max: number; nivel: number; nome: string; penalidade: number; anula: number; resta: number }
 export function saude(data: Json): Saude {
   const porNivel = 1 + (Number(data.instintos?.potencia) || 0) + (Number(data.instintos?.resolucao) || 0)
-  const max = porNivel * 5
+  const max = porNivel * 6
   const dano = Math.max(0, Math.min(max, Number(data.dano) || 0))
-  const nivel = 5 - Math.floor(dano / porNivel)
-  const n = NIVEIS_SAUDE[5 - nivel]
-  return { porNivel, max, nivel, resta: max - dano, nome: n.nome, penalidade: n.perde, escolha: !!n.escolha }
+  const nivel = 6 - Math.floor(dano / porNivel) // 0 = morto
+  const n = NIVEIS_SAUDE[6 - nivel] ?? { nome: 'Morto', perde: 0, anula: 0 }
+  return { porNivel, max, nivel, resta: max - dano, nome: n.nome, penalidade: n.perde, anula: n.anula }
 }
 
 export const assimilacao: RpgSystem = {
   id: 'assimilacao',
   name: 'Assimilação RPG',
-  summary: 'Dados de símbolos, saúde de 5 a 0 e cabo de guerra.',
+  summary: 'Dados de símbolos, saúde em seis níveis e cabo de guerra.',
   sheetTypes: [{ id: 'infectado', label: 'Infectado' }, { id: 'ameaca', label: 'Ameaça', gmOnly: true }],
   newSheet: type => ({
     instintos: each(INSTINTOS, 1),
@@ -47,8 +50,8 @@ export const assimilacao: RpgSystem = {
     caracteristicas: [],
     assimilacoes: [],
     ...(type === 'infectado' && {
-      geracao: '', evento: '', posicao: '', valores: {},
-      propositos: { pessoal1: '', pessoal2: '', coletivo: '', coletivo2: '' },
+      geracao: '', evento: '', ocupacao: '', usadas: {}, espacos: 0,
+      propositos: { pessoal1: '', pessoal2: '', coletivo: '' },
       cabo: { assimilacao: 1, pontosDeterminacao: 9, pontosAssimilacao: 1 },
       inventario: [],
     }),
@@ -64,12 +67,11 @@ export const assimilacao: RpgSystem = {
       { key: 'A', name: 'Adaptação', color: '#d9a441' },
       { key: 'P', name: 'Pressão', color: '#8ea6dc' },
     ],
-    // d6 conferido em fontes públicas; d10 e d12 precisam ser conferidos no livro.
-    // O mestre ajusta tudo em Mesa > Faces dos dados.
+    // Tabela de conversão do livro, pág. 43. O mestre pode ajustar em Mesa > Faces dos dados.
     faces: {
-      d6: ['', '', 'P', 'AP', 'AP', 'S'],
-      d10: ['', '', 'P', 'AP', 'AP', 'S', 'SS', 'SA', 'SAP', 'SSP'],
-      d12: ['', '', 'P', 'AP', 'AP', 'S', 'SS', 'SA', 'SAP', 'SSP', 'SAAP', 'SSPP'],
+      d6: ['', '', 'P', 'P', 'AP', 'S'],
+      d10: ['', '', 'P', 'P', 'AP', 'S', 'SS', 'SA', 'SAP', 'SSP'],
+      d12: ['', '', 'P', 'P', 'AP', 'S', 'SS', 'SA', 'SAP', 'SSP', 'SAAP', 'PP'],
     },
   },
   quickDice: ['d6', 'd10', 'd12'],
@@ -78,5 +80,5 @@ export const assimilacao: RpgSystem = {
     { id: 'conhecimentos', label: 'Conhecimentos', die: 'd10', slot: 'aptidao', items: CONHECIMENTOS },
     { id: 'praticas', label: 'Práticas', die: 'd10', slot: 'aptidao', items: PRATICAS },
   ],
-  penalty: data => { const s = saude(data); return { perde: s.penalidade, escolha: s.escolha } },
+  penalty: data => { const s = saude(data); return { perde: s.penalidade, anula: s.anula } },
 }

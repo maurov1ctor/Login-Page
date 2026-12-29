@@ -33,7 +33,7 @@ export function TableSettings({ sfx, setSfx }: { sfx: number; setSfx: (v: number
       {gm && <section className="settings"><h3>Música</h3>
         <Check checked={state.settings.playersMusic} onChange={v => conn.patchState({ 'settings.playersMusic': v })}>Jogadores podem controlar a música</Check></section>}
       {gm && sym && <details className="settings"><summary>Faces dos dados</summary>
-        <p className="hint">As faces do d10 e do d12 não foram conferidas com o livro. {sym.symbols.map(s => `${s.key} para ${s.name}`).join(', ')}. Vazio é face em branco.</p>
+        <p className="hint">{sym.symbols.map(s => `${s.key} para ${s.name}`).join(', ')}. Vazio é face em branco.</p>
         {Object.entries(faces).map(([die, list]) => (
           <fieldset key={die} className="faces"><legend>{die}</legend>{list.map((f, i) => (
             <label key={i}>{i + 1}<TextInput aria-label={`${die}, face ${i + 1}`} maxLength={8} value={f} onCommit={v => {

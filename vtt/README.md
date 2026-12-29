@@ -35,10 +35,13 @@ Testes: `npm test`. Tipos: `npm run typecheck`.
 Chat: `/r 2d6+1d10`, `/rm` (secreta), `/s nome mensagem`, `/tocar link`, `/fila link`, `/pausar`, `/pular`.
 Mapa: roda do mouse aproxima, espaço ou botão direito arrasta, Shift seleciona várias peças, Alt+clique aponta, Ctrl ignora a grade, setas movem, `0` enquadra.
 
-## Conferir com o livro
+## Regras de Assimilação RPG
 
-- As faces do **d10 e do d12** não foram confirmadas em fonte oficial. Ajuste em **Mesa > Faces dos dados**.
-- Aptidões vão até 5, cada nível de saúde (do 5 ao 1) tem 1 + Potência + Resolução pontos, e o cabo de guerra soma 10. Ficam em `shared/systems/assimilacao.ts`.
+Conferidas com o livro de regras de 2025; só a mecânica foi usada. Ficam em `shared/systems/assimilacao.ts`.
+
+- Faces dos dados: tabela da pág. 43. Dá para mudar em **Mesa > Faces dos dados**.
+- Saúde: 6 níveis de 1 + Potência + Resolução pontos. A perda de Sucesso entra sozinha na rolagem.
+- Ao rolar pela ficha dá para usar Empenho, Origens e Agir por Instinto. Os pontos são gastos na hora.
 
 ## Limites da música
 

@@ -22,6 +22,6 @@ export interface RpgSystem {
   quickDice: string[]
   /** Grupos de traços que formam um teste. Um teste usa até um traço de cada grupo exclusivo. */
   traits?: { id: string; label: string; die: string; slot: string; items: Record<string, string> }[]
-  /** Sucessos perdidos pelo estado do personagem; com `escolha`, o jogador decide o símbolo e nada é descontado sozinho. */
-  penalty?(data: Json): { perde: number; escolha: boolean }
+  /** Sucessos perdidos pelo estado do personagem; `anula` é quanta Adaptação cancela a perda. */
+  penalty?(data: Json): { perde: number; anula: number }
 }

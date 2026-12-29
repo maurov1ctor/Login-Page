@@ -15,15 +15,21 @@ test('fórmulas numéricas', () => {
 })
 test('dados de símbolos', () => {
   const r = rollPool(parsePool('2d6+1d12'), assimilacao.symbolDice!.faces, 1, seq(1, 6, 12), 'x', 1)
-  assert.deepEqual(r.dice.map(d => d.face), ['', 'S', 'SSPP'])
-  assert.deepEqual(countSymbols(r.dice), { S: 3, P: 2 })
+  assert.deepEqual(r.dice.map(d => d.face), ['', 'S', 'PP'])
+  assert.deepEqual(countSymbols(r.dice), { S: 1, P: 2 })
   assert.throws(() => rollPool([{ die: 'd8', count: 1 }], assimilacao.symbolDice!.faces, 1, () => 1))
   for (const [die, f] of Object.entries(assimilacao.symbolDice!.faces)) assert.equal(f.length, Number(die.slice(1)))
 })
-test('saúde: níveis 5 a 0, com 1 + Potência + Resolução pontos cada', () => {
+test('saúde: seis níveis de 1 + Potência + Resolução', () => {
   const d = (dano: number) => saude({ instintos: { potencia: 2, resolucao: 1 }, dano })
-  assert.deepEqual([d(0).nivel, d(3).nivel, d(4).nivel, d(20).nivel], [5, 5, 4, 0])
-  assert.deepEqual([4, 8, 12, 16].map(n => [d(n).penalidade, d(n).escolha]), [[0, false], [1, true], [1, false], [2, false]])
+  assert.deepEqual([d(0).nivel, d(3).nivel, d(4).nivel, d(24).nivel], [6, 6, 5, 0])
+  assert.deepEqual([4, 8, 12, 16, 20].map(n => [d(n).penalidade, d(n).anula]), [[0, 0], [1, 1], [1, 1], [2, 1], [2, 2]])
+})
+test('faces somam os símbolos que o livro informa', () => {
+  const soma = (die: string) => countSymbols(assimilacao.symbolDice!.faces[die].map(face => ({ die, value: 1, face })))
+  assert.deepEqual(soma('d6'), { P: 3, A: 1, S: 1 })
+  assert.deepEqual(soma('d10'), { P: 5, A: 3, S: 7 })
+  assert.deepEqual(soma('d12'), { P: 8, A: 5, S: 8 })
 })
 test('links de música', () => {
   const p = (u: string) => { const r = parseMusicUrl(u); return r && `${r.provider}:${r.ref}` }

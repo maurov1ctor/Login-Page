@@ -21,7 +21,7 @@ export function shoot(conn: TableConn, sheet: Doc<Sheet> | undefined, s: Shot) {
   const label = shotLabel(conn, s), as = sheet?.data.name
   if (!conn.system.symbolDice) return conn.op({ op: 'roll', formula: pool.map(p => `${p.count}${p.die}`).join('+'), secret: s.secret, as })
   const wound = s.traits?.length ? conn.system.penalty?.(sheet!.data.data) : undefined
-  conn.op({ op: 'roll', pool, keep: s.keep ?? 1, secret: s.secret, label, penalty: wound?.perde ?? 0, penaltyChoice: wound?.escolha, as })
+  conn.op({ op: 'roll', pool, keep: s.keep ?? 1, secret: s.secret, label, penalty: wound?.perde ?? 0, penaltyCancel: wound?.anula, as })
 }
 
 /** Escolha de um traço por coluna. */
@@ -73,10 +73,10 @@ export function RollStage({ m, close }: { m: Message; close: () => void }) {
           className={`tumble ${kept.includes(i) ? 'kept' : kept.length ? 'dropped' : ''}`} onClick={() => pick(i)}><Die die={d.die} face={d.face} symbols={symbols} size={r.dice.length > 7 ? 54 : 72} /></button>)}</div>
       {r.mode === 'numeric' ? <output className="big-total">{r.total}</output>
         : kept.length ? <div className="big-symbols">{symbols.map(s => {
-          const n = Math.max(0, kept.reduce((t, i) => t + [...(r.dice[i].face ?? '')].filter(k => k === s.key).length, 0) - (s.key === 'S' && !r.penaltyChoice ? r.penalty ?? 0 : 0))
+          const n = Math.max(0, kept.reduce((t, i) => t + [...(r.dice[i].face ?? '')].filter(k => k === s.key).length, 0) - (s.key === 'S' ? r.penalty ?? 0 : 0))
           return <span key={s.key} className={n ? '' : 'zero'}><Glyph k={s.key} color={s.color} size={24} /><b>{n}</b>{s.name}</span>
         })}</div>
           : <p>{mine ? `Escolha ${r.keep === 1 ? '1 dado' : `até ${r.keep} dados`}` : 'Escolhendo…'}</p>}
-      {!!r.penalty && kept.length > 0 && <p className="hint">Ferimentos: −{r.penalty} Sucesso{r.penaltyChoice && ' ou Adaptação, à escolha'}</p>}
+      {!!r.penalty && kept.length > 0 && <p className="hint">Ferimentos: −{r.penalty} Sucesso{!!r.penaltyCancel && `. ${r.penaltyCancel} Adaptação anula`}</p>}
     </section>)
 }
