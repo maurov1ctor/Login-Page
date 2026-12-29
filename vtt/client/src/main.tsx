@@ -1,4 +1,5 @@
 import '@fontsource-variable/instrument-sans'
+import '@fontsource/saira-semi-condensed/latin-600.css'
 import './styles.css'
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'

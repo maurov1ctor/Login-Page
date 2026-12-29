@@ -38,7 +38,7 @@ Mapa: roda do mouse aproxima, espaço ou botão direito arrasta, Shift seleciona
 ## Conferir com o livro
 
 - As faces do **d10 e do d12** não foram confirmadas em fonte oficial. Ajuste em **Mesa > Faces dos dados**.
-- Aptidões vão até 5, cada nível de saúde tem 1 + Potência + Resolução pontos, e o cabo de guerra soma 10. Ficam em `shared/systems/assimilacao.ts`.
+- Aptidões vão até 5, cada nível de saúde (do 5 ao 1) tem 1 + Potência + Resolução pontos, e o cabo de guerra soma 10. Ficam em `shared/systems/assimilacao.ts`.
 
 ## Limites da música
 

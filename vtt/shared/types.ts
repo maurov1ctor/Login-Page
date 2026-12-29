@@ -102,6 +102,7 @@ export interface Roll {
   keep?: number
   kept?: number[]
   penalty?: number
+  penaltyChoice?: boolean
 }
 export interface Message {
   id: string

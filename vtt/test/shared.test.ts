@@ -20,10 +20,10 @@ test('dados de símbolos', () => {
   assert.throws(() => rollPool([{ die: 'd8', count: 1 }], assimilacao.symbolDice!.faces, 1, () => 1))
   for (const [die, f] of Object.entries(assimilacao.symbolDice!.faces)) assert.equal(f.length, Number(die.slice(1)))
 })
-test('saúde: seis níveis de 1 + Potência + Resolução', () => {
+test('saúde: níveis 5 a 0, com 1 + Potência + Resolução pontos cada', () => {
   const d = (dano: number) => saude({ instintos: { potencia: 2, resolucao: 1 }, dano })
-  assert.deepEqual([d(0).nivel, d(3).nivel, d(4).nivel, d(24).nivel], [6, 6, 5, 0])
-  assert.deepEqual([d(4).penalidade, d(8).penalidade, d(16).penalidade], [0, 1, 2])
+  assert.deepEqual([d(0).nivel, d(3).nivel, d(4).nivel, d(20).nivel], [5, 5, 4, 0])
+  assert.deepEqual([4, 8, 12, 16].map(n => [d(n).penalidade, d(n).escolha]), [[0, false], [1, true], [1, false], [2, false]])
 })
 test('links de música', () => {
   const p = (u: string) => { const r = parseMusicUrl(u); return r && `${r.provider}:${r.ref}` }

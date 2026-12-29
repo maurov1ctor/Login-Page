@@ -3,40 +3,40 @@ import type { RpgSystem } from './types.ts'
 
 // Módulo de fã. Traz só a estrutura da ficha e a mecânica; nenhum texto do livro.
 export const INSTINTOS = {
-  influencia: 'Influência', percepcao: 'Percepção', potencia: 'Potência',
-  reacao: 'Reação', resolucao: 'Resolução', sagacidade: 'Sagacidade',
+  reacao: 'Reação', percepcao: 'Percepção', sagacidade: 'Sagacidade',
+  potencia: 'Potência', influencia: 'Influência', resolucao: 'Resolução',
 }
 export const CONHECIMENTOS = {
-  biologia: 'Biologia', erudicao: 'Erudição', engenharia: 'Engenharia',
-  geografia: 'Geografia', medicina: 'Medicina', seguranca: 'Segurança',
+  agrario: 'Agrário', biologico: 'Biológico', exato: 'Exato',
+  medicina: 'Medicina', social: 'Social', artistico: 'Artístico',
 }
 export const PRATICAS = {
-  armas: 'Armas', atletismo: 'Atletismo', expressao: 'Expressão',
-  furtividade: 'Furtividade', manufaturas: 'Manufaturas', sobrevivencia: 'Sobrevivência',
+  esportivas: 'Esportivas', ferramentas: 'Ferramentas', oficios: 'Ofícios',
+  armas: 'Armas', veiculos: 'Veículos', infiltracao: 'Infiltração',
 }
-/** Do nível 6 (inteiro) ao 1. */
-export const NIVEIS_SAUDE = ['Saudável', 'Escoriado', 'Lacerado', 'Ferido', 'Debilitado', 'Incapacitado']
+/** Do nível 5 ao 0. `perde` são Sucessos; com `escolha`, pode ser Adaptação no lugar. */
+export const NIVEIS_SAUDE: { nome: string; perde: number; escolha?: boolean }[] = [
+  { nome: 'Saudável', perde: 0 }, { nome: 'Ferido', perde: 0 }, { nome: 'Nível 3', perde: 1, escolha: true },
+  { nome: 'Nível 2', perde: 1 }, { nome: 'Nível 1', perde: 2 }, { nome: 'Morto', perde: 0 },
+]
 export const CABO_TOTAL = 10
 
 const each = (keys: object, v: number) => Object.fromEntries(Object.keys(keys).map(k => [k, v]))
 
-export interface Saude { porNivel: number; max: number; nivel: number; nome: string; penalidade: number; resta: number }
+export interface Saude { porNivel: number; max: number; nivel: number; nome: string; penalidade: number; escolha: boolean; resta: number }
 export function saude(data: Json): Saude {
   const porNivel = 1 + (Number(data.instintos?.potencia) || 0) + (Number(data.instintos?.resolucao) || 0)
-  const max = porNivel * 6
+  const max = porNivel * 5
   const dano = Math.max(0, Math.min(max, Number(data.dano) || 0))
-  const nivel = 6 - Math.floor(dano / porNivel) // 0 = todos os níveis perdidos
-  return {
-    porNivel, max, nivel, resta: max - dano,
-    nome: nivel > 0 ? NIVEIS_SAUDE[6 - nivel] : 'Sem saúde',
-    penalidade: nivel >= 5 ? 0 : nivel >= 3 ? 1 : 2,
-  }
+  const nivel = 5 - Math.floor(dano / porNivel)
+  const n = NIVEIS_SAUDE[5 - nivel]
+  return { porNivel, max, nivel, resta: max - dano, nome: n.nome, penalidade: n.perde, escolha: !!n.escolha }
 }
 
 export const assimilacao: RpgSystem = {
   id: 'assimilacao',
   name: 'Assimilação RPG',
-  summary: 'Dados de símbolos, saúde em seis níveis e cabo de guerra.',
+  summary: 'Dados de símbolos, saúde de 5 a 0 e cabo de guerra.',
   sheetTypes: [{ id: 'infectado', label: 'Infectado' }, { id: 'ameaca', label: 'Ameaça', gmOnly: true }],
   newSheet: type => ({
     instintos: each(INSTINTOS, 1),
@@ -47,8 +47,8 @@ export const assimilacao: RpgSystem = {
     caracteristicas: [],
     assimilacoes: [],
     ...(type === 'infectado' && {
-      geracao: '', evento: '', ocupacao: '',
-      propositos: { pessoal1: '', pessoal2: '', coletivo: '' },
+      geracao: '', evento: '', posicao: '', valores: {},
+      propositos: { pessoal1: '', pessoal2: '', coletivo: '', coletivo2: '' },
       cabo: { assimilacao: 1, pontosDeterminacao: 9, pontosAssimilacao: 1 },
       inventario: [],
     }),
@@ -78,5 +78,5 @@ export const assimilacao: RpgSystem = {
     { id: 'conhecimentos', label: 'Conhecimentos', die: 'd10', slot: 'aptidao', items: CONHECIMENTOS },
     { id: 'praticas', label: 'Práticas', die: 'd10', slot: 'aptidao', items: PRATICAS },
   ],
-  penalty: data => saude(data).penalidade,
+  penalty: data => { const s = saude(data); return { perde: s.penalidade, escolha: s.escolha } },
 }

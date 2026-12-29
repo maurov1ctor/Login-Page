@@ -20,7 +20,7 @@ export function RollCard({ m, conn }: { m: Message; conn: TableConn }) {
       <p className="total"><span>{r.formula}</span><output>{r.total}</output></p>
     </div>)
   const totals = countSymbols(kept.map(i => r.dice[i]))
-  const success = Math.max(0, (totals.S ?? 0) - (r.penalty ?? 0))
+  const success = Math.max(0, (totals.S ?? 0) - (r.penaltyChoice ? 0 : r.penalty ?? 0))
   const toggle = (i: number) => conn.op({ op: 'keep', id: m.id, kept: kept.includes(i) ? kept.filter(k => k !== i) : [...kept, i] })
   return (
     <div className="roll">
@@ -36,7 +36,7 @@ export function RollCard({ m, conn }: { m: Message; conn: TableConn }) {
           return <li key={s.key} className={n ? '' : 'zero'}><Glyph k={s.key} color={s.color} /><b>{n}</b> {s.name}</li>
         })}</ul>
         : <p className="hint">{mine ? 'Escolha os dados mantidos.' : 'Escolhendo…'}</p>}
-      {!!r.penalty && <p className="hint">Ferimentos tiram {r.penalty} de Sucesso.</p>}
+      {!!r.penalty && <p className="hint">Ferimentos: −{r.penalty} Sucesso{r.penaltyChoice && ' ou Adaptação, à escolha'}</p>}
       {mine && r.dice.length > 1 && <div className="keep-row">Manter <Stepper label="dados mantidos" min={1} max={r.dice.length} value={r.keep ?? 1} onChange={keep => conn.op({ op: 'keep', id: m.id, keep, kept })} /></div>}
     </div>)
 }

@@ -372,6 +372,7 @@ export class Room implements rules.World {
       if (m.pool || (sys.symbolDice && m.formula && !/^[\s\d+-]*$/.test(m.formula) && !m.numeric && isPool(m.formula, facesFor(sys, this.state.settings)))) {
         const pool = Array.isArray(m.pool) ? m.pool.slice(0, 20).map((p: any) => ({ die: text(p?.die, 6), count: Number(p?.count) || 0 })) : parsePool(m.formula)
         roll = rollPool(pool, facesFor(sys, this.state.settings), Number(m.keep) || sys.symbolDice!.defaultKeep, rng, label, Math.max(0, Math.min(5, Number(m.penalty) || 0)))
+        if (roll.penalty && m.penaltyChoice) roll.penaltyChoice = true
       } else roll = rollFormula(text(m.formula, 200), rng, label)
     } catch (e) { throw new Refused((e as Error).message) }
     this.post({ uid: c.uid, author: this.author(c, m), text: '', roll, secret: !!m.secret })
