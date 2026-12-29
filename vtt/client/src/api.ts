@@ -1,6 +1,6 @@
 import type { Role } from '../../shared/types.ts'
 export interface User { id: string; name: string; kind: Role }
-export interface TableInfo { id: string; name: string; system: string; role: Role; gm: string; people: number }
+export interface TableInfo { id: string; name: string; system: string; role: Role; gm: string; people: number; cover: string | null }
 export interface Asset { id: string; name: string; mime: string; size: number }
 
 export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {

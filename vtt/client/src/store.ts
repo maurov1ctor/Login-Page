@@ -66,7 +66,7 @@ export class TableConn {
         for (let i = 0; i < 4; i++) setTimeout(() => this.op({ op: 'time', sent: performance.now() }), i * 400)
         return
       case 'ready': this.status = 'ready'; this.retry = 0; this.voice.reconnected(); break
-      case 'voice': this.voice.sync(m.peers); break
+      case 'voice': this.voice.sync(m.source, m.listeners); break
       case 'rtc': this.voice.signal(m.from, m.data); return
       case 'cue': this.cue = { ...m.cue, key: performance.now() }; break
       case 'travel': this.travel = { name: m.name, key: performance.now() }; break

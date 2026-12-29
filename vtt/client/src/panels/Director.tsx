@@ -43,21 +43,20 @@ function VoiceDesk() {
   }
   const interference = v.fx === 'radio'
   return <>
-    <div className="fx-grid" role="radiogroup" aria-label="Efeito da voz">{Object.entries(VOICE_FX).filter(([k]) => k !== 'limpa').map(([k, f]) => <button key={k} role="radio" aria-checked={v.fx === k} disabled={v.recording} onClick={() => v.set({ fx: k })}><b>{f.name}</b><small>{f.hint}</small></button>)}</div>
+    <div className="fx-grid" role="radiogroup" aria-label="Efeito da voz">{Object.entries(VOICE_FX).map(([k, f]) => <button key={k} role="radio" aria-checked={v.fx === k} disabled={v.recording} onClick={() => v.set({ fx: k })}><b>{f.name}</b><small>{f.hint}</small></button>)}</div>
     <label>{interference ? 'Interferência' : 'Força do efeito'}<input type="range" min={0} max={1} step={0.05} value={v.amount} disabled={v.recording} onChange={e => v.set({ amount: Number(e.target.value) })} /></label>
-    <Check checked={v.monitor} onChange={on => void v.setMonitor(on)}>Ouvir a mim mesmo (use fone)</Check>
+    <Check checked={v.monitor} onChange={on => void v.setMonitor(on)}>Ouvir a mim mesmo</Check>
     <h3>Ao vivo</h3>
-    <button className={`primary big talk ${v.holding ? 'on' : ''}`} disabled={v.recording} onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); void v.hold(true) }} onPointerUp={() => void v.hold(false)} onPointerCancel={() => void v.hold(false)} onContextMenu={e => e.preventDefault()}
+    <button className={`primary big talk ${v.live ? 'on' : ''}`} disabled={v.recording || v.open} onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); void v.hold(true) }} onPointerUp={() => void v.hold(false)} onPointerCancel={() => void v.hold(false)} onContextMenu={e => e.preventDefault()}
       onKeyDown={e => { if (e.key === ' ' && !e.repeat) { e.preventDefault(); void v.hold(true) } }} onKeyUp={e => { if (e.key === ' ') { e.preventDefault(); void v.hold(false) } }}>
-      <Radio size={20} />{v.holding ? 'No ar' : 'Segure para falar'}</button>
-    <Check checked={v.always} onChange={always => v.set({ always })}>Deixar o efeito sempre ligado</Check>
-    <p className="hint">Segurar a tecla V também funciona. Escuta quem entrou na voz da mesa. Se vocês conversam por outro aplicativo, fique mudo lá enquanto transmite aqui.</p>
-    <h3>Deixar uma mensagem</h3>
-    <button onClick={() => void record()}>{v.recording ? <><Square size={16} />Parar ({secs}s)</> : <><Mic size={16} />Gravar com o efeito</>}</button>
+      <Radio size={20} />{v.live ? 'No ar' : 'Segure para falar (V)'}</button>
+    <Check checked={v.open} onChange={async open => { try { if (open) await v.start(); v.set({ open }) } catch (e) { conn.notify((e as Error).message) } }}>Manter no ar</Check>
+    <div className="row"><small>{v.listeners.length} {v.listeners.length === 1 ? 'jogador ouvindo' : 'jogadores ouvindo'}</small>{v.on && <button className="link" onClick={() => v.leave()}>Desligar microfone</button>}</div>
+    <h3>Mensagem gravada</h3>
+    <button onClick={() => void record()}>{v.recording ? <><Square size={16} />Parar ({secs}s)</> : <><Mic size={16} />Gravar</>}</button>
     {tape && <div className="tape"><audio controls src={tape.url} />
       <label>Assinar como<input value={who} maxLength={60} placeholder="Frequência desconhecida" onChange={e => setWho(e.target.value)} /></label>
       <div className="row"><button className="primary" disabled={busy} onClick={send}><Send size={15} />{busy ? 'Enviando…' : 'Tocar para todos'}</button><button onClick={() => setTape(null)}><Trash2 size={15} />Descartar</button></div></div>}
-    {!tape && <p className="hint">Toca na hora para todos e fica no chat para ouvir de novo.</p>}
   </>
 }
 
@@ -79,7 +78,6 @@ function WeatherDesk({ sceneId }: { sceneId: string | null }) {
     <Check checked={a.sound} onChange={sound => set({ sound })}>Som do clima</Check>
     <h3>Sons para todos</h3>
     <div className="pads">{Object.entries(SOUNDS).map(([k, n]) => <button key={k} onClick={() => play(k)}>{n}</button>)}{files.map(f => <button key={f.id} title={f.name} onClick={() => play(`/uploads/${f.id}`)}>{f.name.replace(/\.\w+$/, '')}</button>)}</div>
-    <p className="hint">Áudios enviados em Arquivos também aparecem aqui.</p>
   </>
 }
 
@@ -103,7 +101,6 @@ function ScreenDesk({ sceneId, engine }: { sceneId: string | null; engine: MapEn
     <h3>Câmera</h3>
     <div className="row"><button onClick={() => conn.op({ op: 'cue', kind: 'focus', sceneId, ...engine.center() })}><Crosshair size={16} />Trazer todos para cá</button><button onClick={() => conn.op({ op: 'cue', kind: 'shake' })}><Vibrate size={16} />Tremer a tela</button></div>
     <h3>Cortina</h3>
-    <p className="hint">Cobre a tela dos jogadores enquanto você prepara a cena.</p>
     <input aria-label="Texto da cortina" placeholder="A cena já vai começar." value={cur} maxLength={200} onChange={e => setCur(e.target.value)} />
     <button onClick={() => conn.patchState({ curtain: { on: !conn.state.curtain.on, text: cur } })}>{conn.state.curtain.on ? 'Abrir a cortina' : 'Fechar a cortina'}</button>
   </>
@@ -122,6 +119,5 @@ function AskDesk() {
     {conn.system.traits ? <TraitPicker value={traits} onChange={setTraits} /> : <label>Teste de<input value={label} maxLength={120} onChange={e => setLabel(e.target.value)} /></label>}
     <label>O que está em jogo<input value={note} maxLength={200} placeholder="Atravessar a passarela sem cair" onChange={e => setNote(e.target.value)} /></label>
     <button className="primary big" disabled={!name || !players.length} onClick={() => { conn.op({ op: 'ask', to, label: name, traits, note }); setNote('') }}>{players.length ? `Pedir ${name || 'teste'}` : 'Nenhum jogador conectado'}</button>
-    <p className="hint">O pedido aparece pronto na tela do jogador: ele só toca em Rolar.</p>
   </>
 }

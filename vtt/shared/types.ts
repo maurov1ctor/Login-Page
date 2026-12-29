@@ -129,4 +129,3 @@ export interface Cue {
 }
 /** Pedido de teste do mestre. */
 export interface Ask { id: string; label: string; traits: string[]; formula: string; note: string }
-export interface VoicePeer { cid: string; uid: string; name: string; muted: boolean; fx: string }

@@ -19,7 +19,7 @@ export function MusicPanel() {
         <input aria-label="Link da música" placeholder="Link do YouTube, Spotify ou .mp3" value={url} onChange={e => setUrl(e.target.value)} /><button className="primary">Adicionar</button></form>
         <div className="row"><ImagePick audio label="Enviar áudio" onPick={(u, title) => conn.op({ op: 'music', action: 'add', url: u, title })} />
           <span className="hint">No chat: /tocar link, /pausar, /pular</span></div></>}
-      {!m.tracks.length && <p className="empty">{ctl ? 'A fila está vazia. Cole um link acima e todos escutam juntos.' : 'O mestre ainda não colocou música.'}</p>}
+      {!m.tracks.length && <p className="empty">Fila vazia.</p>}
       <ol className="queue">{m.tracks.map(t => (
         <li key={t.id} className={t.id === m.currentId ? 'on' : ''}>
           <button className="card" disabled={!ctl} onClick={() => conn.op({ op: 'music', action: 'play', id: t.id })}><span><b>{t.title}</b><small>{SOURCE[t.provider]}, por {t.by}</small></span></button>
@@ -164,7 +164,7 @@ export function MusicDock({ open }: { open: boolean }) {
       {track && <>
         {blocked && <button className="primary wide" onClick={() => { setBlocked(false); sync(true) }}><Play size={15} />Ouvir com a mesa</button>}
         {problem && <p className="error">{problem}</p>}
-        {show && track.provider === 'spotify' && <p className="hint">Entre na sua conta do Spotify neste navegador. Sem ela, toca só uma prévia.</p>}
+        {show && track.provider === 'spotify' && <p className="hint">Sem login no Spotify, toca só uma prévia.</p>}
         <div className="dock-bar">
           <span className="now" title={track.title}><b>{track.title}</b></span>
           {ctl && <>

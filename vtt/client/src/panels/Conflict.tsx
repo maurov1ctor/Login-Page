@@ -21,7 +21,7 @@ export function Conflict({ selection }: { selection: string[] }) {
   return (
     <div className="panel">
       <h3>Ordem de ação{combat.active && `, rodada ${combat.round}`}</h3>
-      {!combat.entries.length && <p className="empty">{gm ? 'Selecione peças no mapa e adicione à ordem.' : 'Nenhum conflito em andamento.'}</p>}
+      {!combat.entries.length && <p className="empty">{gm ? 'Nenhum participante. Selecione peças no mapa.' : 'Nenhum conflito.'}</p>}
       <ol className="order">{combat.entries.map((e, i) => (
         <li key={e.id} className={combat.active && i === combat.turn ? 'on' : ''} aria-current={combat.active && i === combat.turn ? 'step' : undefined}>
           {gm ? <NumInput aria-label={`Iniciativa de ${e.name}`} value={e.init} onCommit={init => edit(e.id, { init })} /> : <span>{e.init}</span>}
@@ -43,7 +43,7 @@ export function Conflict({ selection }: { selection: string[] }) {
         <form className="row" onSubmit={e => { e.preventDefault(); if (name.trim()) { set([...combat.entries, { id: uid(), name: name.trim().slice(0, 60), tokenId: null, init: 0, hidden: false }]); setName('') } }}>
           <input aria-label="Nome do participante" placeholder="Outro participante" value={name} onChange={e => setName(e.target.value)} /><button>Adicionar</button></form></>}
       <h3>Objetivos e contagens</h3>
-      {!clocks.length && <p className="empty">{gm ? 'Acompanhe objetivos do conflito, ameaças e prazos.' : 'Nada por aqui ainda.'}</p>}
+      {!clocks.length && <p className="empty">Nenhuma contagem.</p>}
       <ul className="clocks">{clocks.map(c => (
         <li key={c.id}>
           {gm ? <TextInput aria-label="Nome da contagem" value={c.name} maxLength={80} onCommit={v => setClock(c.id, { name: v })} /> : <b>{c.name}</b>}

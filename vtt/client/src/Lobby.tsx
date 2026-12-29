@@ -1,11 +1,14 @@
+import { LogOut, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { getSystem, SYSTEMS } from '../../shared/systems/index.ts'
-import { Ruins } from './Ruins.tsx'
 import { api, go, type TableInfo, type User } from './api.ts'
+import { ThemeButton } from './ThemeButton.tsx'
+import { Topo } from './Topo.tsx'
 
 export function Lobby({ user, onLogout, notice }: { user: User; onLogout: () => void; notice: string }) {
   const [tables, setTables] = useState<TableInfo[] | null>(null)
   const [error, setError] = useState(notice)
+  const [form, setForm] = useState<'criar' | 'convite' | null>(null)
   const load = () => api<{ tables: TableInfo[] }>('GET', '/tables').then(r => setTables(r.tables), e => setError(e.message))
   useEffect(() => { void load() }, [])
   const act = async (f: () => Promise<unknown>) => { setError(''); try { await f() } catch (e) { setError((e as Error).message) } }
@@ -15,46 +18,38 @@ export function Lobby({ user, onLogout, notice }: { user: User; onLogout: () => 
     void act(async () => go(`/mesa/${(await api('POST', path, body)).id}`))
   }
   const gm = user.kind === 'mestre'
-  const join = (
-    <form className="lobby-form" onSubmit={send('/join')}>
-      <h2>Entrar com convite</h2>
-      <label>Link ou código do convite<input name="code" required /></label>
-      <button className={gm ? '' : 'primary'}>Entrar na mesa</button>
-    </form>)
+  const problem = error && <p className="error" role="alert">{error}</p>
   return (
     <main className="lobby">
-      <header><Ruins seed="abrigo" light="aurora" /><h1>Olá, {user.name}</h1><span className="role">Conta de {user.kind}</span>
-        <button className="link" onClick={() => act(async () => { await api('POST', '/logout'); onLogout() })}>Sair</button></header>
-      {error && <p className="error" role="alert">{error}</p>}
-      <div className="lobby-cols">
-        <section>
-          <h2>Suas mesas</h2>
-          {tables?.length === 0 && <p>{gm ? 'Nenhuma mesa ainda. Crie a primeira e convide seu grupo.' : 'Nenhuma mesa ainda. Peça o link de convite ao seu mestre.'}</p>}
-          <ul className="tables">{tables?.map(t => (
-            <li key={t.id}>
-              <button onClick={() => go(`/mesa/${t.id}`)}>
-                <Ruins seed={t.id} />
-                <strong>{t.name}</strong>
-                <span>{getSystem(t.system).name}. {t.role === 'mestre' ? 'Você é o mestre.' : `Mestre: ${t.gm}.`} {t.people} {t.people === 1 ? 'pessoa' : 'pessoas'}.</span>
-              </button>
-              <button className="link" onClick={() => {
-                const q = t.role === 'mestre' ? `Apagar "${t.name}" para todos? Cenas, fichas e arquivos serão perdidos.` : `Sair de "${t.name}"?`
-                if (confirm(q)) void act(async () => { await api('DELETE', `/tables/${t.id}`); await load() })
-              }}>{t.role === 'mestre' ? 'Apagar' : 'Sair da mesa'}</button>
-            </li>))}</ul>
-        </section>
-        <div>
-          {gm && <form className="lobby-form" onSubmit={send('/tables')}>
-            <h2>Criar mesa</h2>
-            <label>Nome da mesa<input name="name" required maxLength={80} /></label>
-            <fieldset className="kind"><legend>Sistema</legend>
-              {SYSTEMS.map((s, i) => <label key={s.id}><input type="radio" name="system" value={s.id} defaultChecked={!i} /><strong>{s.name}</strong><span>{s.summary}</span></label>)}
-            </fieldset>
-            <button className="primary">Criar mesa</button>
-          </form>}
-          {join}
-        </div>
+      <header><h1>Mesas</h1><span>{user.name}</span><ThemeButton />
+        <button className="icon" aria-label="Sair da conta" title="Sair da conta" onClick={() => act(async () => { await api('POST', '/logout'); onLogout() })}><LogOut size={18} /></button></header>
+      <div className="row">
+        {gm && <button className="primary" onClick={() => setForm('criar')}><Plus size={16} />Criar mesa</button>}
+        <button className={gm ? '' : 'primary'} onClick={() => setForm('convite')}>Usar convite</button>
       </div>
-    </main>
-  )
+      {!form && problem}
+      {tables?.length === 0 && <p className="empty">Nenhuma mesa.</p>}
+      <ul className="tables">{tables?.map(t => (
+        <li key={t.id}>
+          <button className="table-open" onClick={() => go(`/mesa/${t.id}`)}>
+            <span className="cover">{t.cover ? <img src={t.cover} alt="" loading="lazy" /> : <Topo seed={t.id} w={480} h={240} />}</span>
+            <strong>{t.name}</strong><span>{getSystem(t.system).name}</span>
+            <span>{t.role === 'mestre' ? 'Você é o mestre' : `Mestre: ${t.gm}`}, {t.people} {t.people === 1 ? 'pessoa' : 'pessoas'}</span>
+          </button>
+          <button className="icon" aria-label={t.role === 'mestre' ? `Apagar ${t.name}` : `Sair de ${t.name}`} title={t.role === 'mestre' ? 'Apagar' : 'Sair da mesa'} onClick={() => {
+            const q = t.role === 'mestre' ? `Apagar "${t.name}" para todos? Cenas, fichas e arquivos serão perdidos.` : `Sair de "${t.name}"?`
+            if (confirm(q)) void act(async () => { await api('DELETE', `/tables/${t.id}`); await load() })
+          }}>{t.role === 'mestre' ? <Trash2 size={16} /> : <LogOut size={16} />}</button>
+        </li>))}</ul>
+      {form && <div className="veil" onPointerDown={e => { if (e.target === e.currentTarget) setForm(null) }} onKeyDown={e => { if (e.key === 'Escape') setForm(null) }}>
+        <form className="dialog" role="dialog" aria-modal aria-label={form === 'criar' ? 'Criar mesa' : 'Usar convite'} onSubmit={send(form === 'criar' ? '/tables' : '/join')}>
+          <header><h2>{form === 'criar' ? 'Criar mesa' : 'Usar convite'}</h2><button type="button" className="icon" aria-label="Fechar" onClick={() => setForm(null)}><X size={18} /></button></header>
+          {form === 'criar' ? <>
+            <label>Nome da mesa<input name="name" autoFocus required maxLength={80} /></label>
+            <label>Sistema<select name="system">{SYSTEMS.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          </> : <label>Link ou código<input name="code" autoFocus required /></label>}
+          {problem}
+          <button className="primary">{form === 'criar' ? 'Criar' : 'Entrar'}</button>
+        </form></div>}
+    </main>)
 }

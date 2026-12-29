@@ -4,7 +4,6 @@ import { blankSceneData } from '../defaults.ts'
 import type { Scene } from '../../../shared/types.ts'
 import { api, uploadFile, type Asset } from '../api.ts'
 import { importMap } from '../import.ts'
-import { Ruins } from '../Ruins.tsx'
 import { useConn } from '../store.ts'
 import { Check, NumInput, TextArea, TextInput } from '../ui.tsx'
 
@@ -36,7 +35,7 @@ export function Sheets({ open, place }: { open: (id: string) => void; place: (v:
   return (
     <div className="panel">
       <div className="row">{types.map(t => <button key={t.id} onClick={() => add(t.id, t.label)}><Plus size={15} />{t.label}</button>)}</div>
-      {!sheets.length && <p className="empty">Nenhuma ficha ainda. Crie uma acima e arraste para o mapa.</p>}
+      {!sheets.length && <p className="empty">Nenhuma ficha.</p>}
       <ul className="cards">{sheets.map(s => (
         <li key={s.id} draggable onDragStart={e => setDrag(e, { sheetId: s.id, name: s.data.name })}>
           <button className="card" onClick={() => open(s.id)}>
@@ -73,15 +72,15 @@ export function Scenes({ viewing, view, markSpawn }: { viewing: string | null; v
     <div className="panel">
       <button className={`dropzone ${over ? 'over' : ''}`} disabled={!!busy} onClick={() => pick.current!.click()} onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
         onDrop={e => { e.preventDefault(); setOver(false); void bringIn([...e.dataTransfer.files]) }}>
-        <Upload size={22} /><b>{busy || 'Importar mapas'}</b><small>Solte imagens aqui ou clique. Também aceita .dd2vtt e .uvtt, com paredes e portas.</small></button>
+        <Upload size={22} /><b>{busy || 'Importar mapas'}</b><small>PNG, JPG, WebP, .dd2vtt ou .uvtt</small></button>
       <input ref={pick} type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif,.dd2vtt,.uvtt,.df2vtt" onChange={e => { const f = [...e.target.files ?? []]; e.target.value = ''; void bringIn(f) }} />
-      <Check checked={bring} onChange={setBring}>Levar o grupo junto ao trocar de cena</Check>
+      <Check checked={bring} onChange={setBring}>Levar o grupo ao trocar de cena</Check>
       <ul className="scenes">{scenes.map(d => {
         const live = d.id === conn.state.activeSceneId
         return (
           <li key={d.id} className={`${d.id === viewing ? 'on' : ''} ${live ? 'live' : ''}`}>
-            <button className="scene-face" onClick={() => view(d.id)} aria-label={`Ver ${d.data.name}`} style={{ background: d.data.color }}>{d.data.bg ? <img src={d.data.bg} alt="" loading="lazy" /> : <Ruins seed={d.id} />}<b>{d.data.name}</b>{live && <em>O grupo está aqui</em>}</button>
-            {!live && <div className="row"><button className="primary" onClick={() => { conn.op({ op: 'travel', id: d.id, bring }); view(d.id) }}><DoorOpen size={16} />{bring ? 'Ir para cá com o grupo' : 'Abrir para todos'}</button>
+            <button className="scene-face" onClick={() => view(d.id)} aria-label={`Ver ${d.data.name}`} style={{ background: d.data.color }}>{d.data.bg ? <img src={d.data.bg} alt="" loading="lazy" /> : null}<b>{d.data.name}</b>{live && <em>Ativa</em>}</button>
+            {!live && <div className="row"><button className="primary" onClick={() => { conn.op({ op: 'travel', id: d.id, bring }); view(d.id) }}><DoorOpen size={16} />Ativar</button>
               <button className="icon" aria-label={`Apagar ${d.data.name}`} onClick={() => confirm(`Apagar a cena ${d.data.name} e tudo que está nela?`) && conn.remove(d.id)}><Trash2 size={16} /></button></div>}
           </li>)
       })}</ul>
@@ -90,11 +89,11 @@ export function Scenes({ viewing, view, markSpawn }: { viewing: string | null; v
         <label>Nome<TextInput value={s.name} onCommit={v => v.trim() && set({ name: v })} /></label>
         <div className="row"><button onClick={markSpawn}><Flag size={15} />{s.spawn ? 'Mudar a chegada do grupo' : 'Marcar a chegada do grupo'}</button>
           {viewing === conn.state.activeSceneId && <button onClick={() => conn.op({ op: 'travel', id: viewing, bring: true })}>Reunir o grupo na chegada</button>}</div>
-        <label>Quantas células o mapa tem de largura?<NumInput min={1} max={500} value={cols} onCommit={v => set({ 'grid.size': Math.max(10, Math.min(1000, s.width / v)) })} /></label>
+        <label>Largura em células<NumInput min={1} max={500} value={cols} onCommit={v => set({ 'grid.size': Math.max(10, Math.min(1000, s.width / v)) })} /></label>
         <label>Grade<select value={s.grid.type} onChange={e => set({ 'grid.type': e.target.value })}><option value="square">Quadrada</option><option value="hex">Hexagonal</option><option value="none">Sem grade</option></select></label>
         <Check checked={s.grid.visible} onChange={v => set({ 'grid.visible': v })}>Mostrar a grade</Check>
-        <Check checked={s.fog.enabled} onChange={v => set({ 'fog.enabled': v })}>Névoa: você revela as áreas aos poucos</Check>
-        <Check checked={s.vision} onChange={v => set({ vision: v })}>Visão: cada um vê só o que a própria peça enxerga</Check>
+        <Check checked={s.fog.enabled} onChange={v => set({ 'fog.enabled': v })}>Névoa de guerra</Check>
+        <Check checked={s.vision} onChange={v => set({ vision: v })}>Visão por peça</Check>
         <details className="settings"><summary>Ajustes finos</summary>
           <div className="row"><ImagePick label={s.bg ? 'Trocar imagem' : 'Colocar imagem'} onPick={url => fitToImage(url, s, set)} />{s.bg && <button className="link" onClick={() => set({ bg: null })}>Tirar imagem</button>}</div>
           <div className="grid2">
@@ -123,7 +122,7 @@ export function Journals({ open }: { open: (id: string) => void }) {
   return (
     <div className="panel">
       <button onClick={async () => open(await conn.create('journal', { title: 'Nova anotação', body: '', img: null, shared: false }))}><Plus size={15} />Nova anotação</button>
-      {!items.length && <p className="empty">{conn.gm ? 'Guarde aqui segredos, cartas e pistas. Você decide quando mostrar.' : 'Suas anotações ficam só com você. O que o mestre mostrar também aparece aqui.'}</p>}
+      {!items.length && <p className="empty">Nenhuma anotação.</p>}
       <ul className="cards">{items.map(j => (
         <li key={j.id}><button className="card" onClick={() => open(j.id)}><span><b>{j.data.title}</b><small>{j.data.shared ? 'Todos veem' : 'Só você vê'}</small></span></button></li>))}</ul>
     </div>)
@@ -164,7 +163,7 @@ export function Library({ place, version }: { place: (v: { img: string; name: st
         for (const f of files) try { await uploadFile(conn.id, f) } catch (err) { conn.notify(`${f.name}: ${(err as Error).message}`) }
         setBusy(false); void load()
       }} />
-      {items?.length === 0 && <p className="empty">Envie mapas, retratos e áudios. Arraste uma imagem para o mapa e ela vira peça.</p>}
+      {items?.length === 0 && <p className="empty">Nenhum arquivo.</p>}
       <ul className="thumbs">{items?.map(a => {
         const url = `/uploads/${a.id}`, name = a.name.replace(/\.\w+$/, ''), image = a.mime.startsWith('image')
         return (

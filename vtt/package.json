@@ -14,8 +14,7 @@
     "test": "node --test \"test/*.test.ts\""
   },
   "dependencies": {
-    "@fontsource-variable/bricolage-grotesque": "^6.0.2",
-    "@fontsource/atkinson-hyperlegible": "^6.0.0",
+    "@fontsource-variable/instrument-sans": "^6.0.0",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

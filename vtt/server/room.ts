@@ -5,7 +5,7 @@ import { musicPosition, neighborTrack, parseMusicUrl } from '../shared/music.ts'
 import { gather } from '../shared/geometry.ts'
 import { applyPatch } from '../shared/patch.ts'
 import { facesFor, getSystem } from '../shared/systems/index.ts'
-import type { Ask, Cue, Doc, DocKind, Member, Message, Role, Roll, Scene, TableState, Token, Track, VoicePeer } from '../shared/types.ts'
+import type { Ask, Cue, Doc, DocKind, Member, Message, Role, Roll, Scene, TableState, Token, Track } from '../shared/types.ts'
 import type { User } from './auth.ts'
 import { all, get, run } from './db.ts'
 import * as rules from './rules.ts'
@@ -22,7 +22,7 @@ export const newInvite = () => randomBytes(6).toString('base64url')
 
 export function blankScene(name: string, order = 0): Scene {
   return {
-    name, bg: null, color: '#3b4a40', width: 2100, height: 1400,
+    name, bg: null, color: '#55595c', width: 2100, height: 1400,
     grid: { type: 'square', size: 70, offX: 0, offY: 0, visible: true },
     cellDist: 1.5, cellUnit: 'm', snap: true, fog: { enabled: false, shapes: [] }, vision: false, walls: [], order,
   }
@@ -37,7 +37,7 @@ export function blankState(name: string, system: string, invite: string): TableS
   }
 }
 
-interface Client { cid: string; voice: { muted: boolean; fx: string } | null; ws: WebSocket; uid: string; name: string; role: Role; sent: Map<string, number>; tokens: number; refill: number }
+interface Client { cid: string; voice: { live: boolean; fx: string } | null; ws: WebSocket; uid: string; name: string; role: Role; sent: Map<string, number>; tokens: number; refill: number }
 class Refused extends Error {}
 const refuse = (m: string | null) => { if (m) throw new Refused(m) }
 const text = (v: unknown, n: number) => String(v ?? '').slice(0, n)
@@ -63,7 +63,7 @@ export class Room implements rules.World {
     const c: Client = { cid: randomBytes(8).toString('hex'), voice: null, ws, uid: user.id, name: user.name, role, sent: new Map(), tokens: 60, refill: Date.now() }
     this.clients.add(c)
     ws.on('message', raw => this.receive(c, raw.toString()))
-    ws.on('close', () => { this.clients.delete(c); this.presence(); if (c.voice) this.voices() })
+    ws.on('close', () => { this.clients.delete(c); this.presence(); this.voices() })
     const history = all<{ data: string }>('SELECT data FROM messages WHERE table_id = ? ORDER BY ts DESC, rowid DESC LIMIT ?', this.id, HISTORY)
       .reverse().map(r => JSON.parse(r.data) as Message).filter(m => rules.canSeeMessage(m, c))
     this.send(c, { t: 'hello', me: { id: c.uid, name: c.name, role }, cid: c.cid, ice: ICE, now: Date.now(), state: rules.stateFor(this.state, c), messages: history })
@@ -81,8 +81,10 @@ export class Room implements rules.World {
   private presence() { this.broadcast({ t: 'members', members: this.members() }) }
   private send(c: Client, msg: unknown) { if (c.ws.readyState === 1) c.ws.send(JSON.stringify(msg)) }
   private voices() {
-    const peers: VoicePeer[] = [...this.clients].flatMap(c => (c.voice ? [{ cid: c.cid, uid: c.uid, name: c.name, ...c.voice }] : []))
-    this.broadcast({ t: 'voice', peers })
+    const all = [...this.clients], on = all.find(c => c.voice)
+    const source = on ? { cid: on.cid, ...on.voice } : null
+    const listeners = all.filter(c => c.role === 'jogador').map(c => c.cid)
+    for (const c of all) this.send(c, { t: 'voice', source, listeners: c.role === 'mestre' ? listeners : [] })
   }
   private broadcast(msg: unknown, who: (c: Client) => boolean = () => true) {
     const s = JSON.stringify(msg)
@@ -160,11 +162,13 @@ export class Room implements rules.World {
       }
       case 'travel': return this.travel(c, m)
       case 'voice':
-        c.voice = m.on ? { muted: !!m.muted, fx: text(m.fx, 20) } : null
+        this.gm(c) // só o mestre transmite; jogadores apenas escutam
+        for (const o of this.clients) if (o !== c) o.voice = null
+        c.voice = m.on ? { live: !!m.live, fx: text(m.fx, 20) } : null
         return this.voices()
       case 'rtc': {
-        if (!c.voice || JSON.stringify(m.data ?? null).length > 20_000) return
-        const to = [...this.clients].find(o => o.cid === m.to && o.voice)
+        if (JSON.stringify(m.data ?? null).length > 20_000) return
+        const to = [...this.clients].find(o => o.cid === m.to && (c.voice ? o.role === 'jogador' : c.role === 'jogador' && o.voice))
         return to && this.send(to, { t: 'rtc', from: c.cid, data: m.data })
       }
       case 'voiceNote': {
@@ -254,6 +258,12 @@ export class Room implements rules.World {
     if (d.kind === 'sheet') next.type = d.data.type
     refuse(rules.validate(d.kind, next))
     if (JSON.stringify(next).length > 500_000) throw new Refused('Esse item ficou grande demais.')
+    // A peça acompanha nome e retrato da ficha, menos quando o mestre deu outros a ela
+    if (d.kind === 'sheet') for (const t of this.docs.values()) {
+      if (t.kind !== 'token' || t.data.sheetId !== d.id) continue
+      const name = t.data.name === d.data.name ? next.name : t.data.name, img = t.data.img === d.data.img ? next.img : t.data.img
+      if (name !== t.data.name || img !== t.data.img) this.store(t, { ...t.data, name, img })
+    }
     this.write(d, next)
   }
   private remove(c: Client, m: any) {

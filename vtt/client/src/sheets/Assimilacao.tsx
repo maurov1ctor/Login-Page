@@ -60,7 +60,7 @@ export function AssimilacaoSheet({ doc, edit, set }: SheetProps) {
     </section>
 
     {edit && <section className="test">
-      <div className="test-pool">{pool.length ? pool.flatMap(p => Array.from({ length: p.count }, (_, i) => <Die key={p.die + i} die={p.die} value={Number(p.die.slice(1))} size={34} />)) : <p>Escolha um Instinto e um Conhecimento ou Prática para montar o teste.</p>}</div>
+      <div className="test-pool">{pool.length ? pool.flatMap(p => Array.from({ length: p.count }, (_, i) => <Die key={p.die + i} die={p.die} value={Number(p.die.slice(1))} size={34} />)) : <p>Nenhum traço selecionado.</p>}</div>
       <div className="row">
         {['d6', 'd10', 'd12'].map(k => <span key={k} className="inline">{k} extra <Stepper label={`${k} extra`} min={k === 'd12' ? 0 : -5} max={10} value={extra[k]} onChange={v => setExtra({ ...extra, [k]: v })} /></span>)}
         <span className="inline">Manter <Stepper label="dados mantidos" min={1} max={10} value={keep} onChange={setKeep} /></span>

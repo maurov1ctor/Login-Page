@@ -20,6 +20,13 @@ export class MapEngine {
   selection = new Set<string>()
   onSelect: () => void = () => {}
   onSpawn: () => void = () => {}
+  onFrame: () => void = () => {}
+  /** Onde a peça está na tela, para os controles em volta dela. Nada enquanto ela é arrastada. */
+  screenOf(id: string) {
+    const t = this.conn.get('token', id)?.data, s = this.scene
+    if (!t || !s || t.sceneId !== this.sceneId || (this.drag?.t === 'tokens' && this.drag.moved)) return null
+    return { x: t.x * this.view.z + this.view.x, y: t.y * this.view.z + this.view.y, r: (t.size * s.grid.size * this.view.z) / 2 }
+  }
   onOpen: (sheetId: string) => void = () => {}
   private cv: HTMLCanvasElement
   private g: CanvasRenderingContext2D
@@ -37,7 +44,6 @@ export class MapEngine {
   private lastEph = 0
   private fitted: string | null = null
   private space = false
-  private soil: { color: string; fill: CanvasPattern } | null = null
   private stop: (() => void)[] = []
   private calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -69,7 +75,7 @@ export class MapEngine {
     for (const c of [this.cv, this.fogCv, this.visCv]) { c.width = Math.max(1, this.cv.clientWidth * this.dpr); c.height = Math.max(1, this.cv.clientHeight * this.dpr) }
     this.paint()
   }
-  paint() { if (!this.frame) this.frame = requestAnimationFrame(() => { this.frame = 0; this.draw() }) }
+  paint() { if (!this.frame) this.frame = requestAnimationFrame(() => { this.frame = 0; this.draw(); this.onFrame() }) }
   fit() {
     const s = this.scene
     if (!s || !this.cv.clientWidth) return
@@ -273,29 +279,6 @@ export class MapEngine {
     if (!i) { i = new Image(); i.onload = () => this.paint(); i.src = src; this.images.set(src, i) }
     return i.complete && i.naturalWidth ? i : null
   }
-  /** Chão de mata para cenas sem mapa: folhagem e musgo derivados da cor escolhida. */
-  private ground(color: string) {
-    if (this.soil?.color === color) return this.soil.fill
-    const n = 700, c = document.createElement('canvas'), g = c.getContext('2d')!
-    c.width = c.height = n
-    g.fillStyle = color; g.fillRect(0, 0, n, n)
-    let s = 7
-    const r = () => (s = (s * 16807) % 2147483647) / 2147483647
-    const blob = (x: number, y: number, q: number, f: string) => { g.fillStyle = f; for (const dx of [-n, 0, n]) for (const dy of [-n, 0, n]) { g.beginPath(); g.ellipse(x + dx, y + dy, q, q * 0.72, q, 0, 7); g.fill() } }
-    for (let i = 0; i < 60; i++) {
-      const x = r() * n, y = r() * n, q = 60 + r() * 130, rgb = r() < 0.55 ? '8,28,22' : '214,228,150'
-      for (const dx of [-n, 0, n]) for (const dy of [-n, 0, n]) {
-        const f = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, q)
-        f.addColorStop(0, `rgba(${rgb},.13)`); f.addColorStop(1, `rgba(${rgb},0)`)
-        g.fillStyle = f; g.fillRect(x + dx - q, y + dy - q, q * 2, q * 2)
-      }
-    }
-    for (let i = 0; i < 900; i++) blob(r() * n, r() * n, 1 + r() * 4, r() < 0.5 ? '#0a1f1830' : '#dbe89a22')
-    g.lineWidth = 1.6
-    for (let i = 0; i < 420; i++) { const x = r() * n, y = r() * n, l = 5 + r() * 11, a = r() * 6.3; g.strokeStyle = r() < 0.5 ? '#cfe08a2e' : '#0a1f1838'; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * l, y + Math.sin(a) * l, x + Math.cos(a + 0.6) * l * 1.6, y + Math.sin(a + 0.6) * l * 1.6); g.stroke() }
-    this.soil = { color, fill: this.g.createPattern(c, 'repeat')! }
-    return this.soil.fill
-  }
   /** Leva a câmera até um ponto. */
   focus(p: Point) {
     const from = { ...this.view }, z = Math.max(this.view.z, 0.9), W = this.cv.clientWidth, H = this.cv.clientHeight
@@ -320,10 +303,10 @@ export class MapEngine {
     let again = false
     const px = 1 / this.view.z
     this.world(g)
-    g.save(); g.shadowColor = '#000a'; g.shadowBlur = 40 * this.dpr; g.fillStyle = '#0d1f1a'; g.fillRect(0, 0, s.width, s.height); g.restore()
+    g.save(); g.shadowColor = '#0006'; g.shadowBlur = 14 * this.dpr; g.fillStyle = '#1b1c1e'; g.fillRect(0, 0, s.width, s.height); g.restore()
     g.save()
     g.beginPath(); g.rect(0, 0, s.width, s.height); g.clip()
-    g.fillStyle = s.bg ? s.color : this.ground(s.color); g.fillRect(0, 0, s.width, s.height)
+    g.fillStyle = s.color; g.fillRect(0, 0, s.width, s.height)
     const bg = this.img(s.bg)
     if (bg) g.drawImage(bg, 0, 0, s.width, s.height)
     this.grid(s, px)
@@ -334,10 +317,10 @@ export class MapEngine {
     if (conn.gm) this.walls(s, px)
     if (conn.gm && s.spawn) { // ponto de chegada: só o mestre vê
       const { x, y } = s.spawn, r = s.grid.size * 0.42
-      g.fillStyle = '#f3cc5c33'; g.strokeStyle = '#f3cc5c'; g.lineWidth = 2.5 * px; g.setLineDash([7 * px, 5 * px])
+      g.fillStyle = '#f08a4b33'; g.strokeStyle = '#f08a4b'; g.lineWidth = 2.5 * px; g.setLineDash([7 * px, 5 * px])
       g.beginPath(); g.arc(x, y, r * 2.4, 0, 7); g.fill(); g.stroke(); g.setLineDash([])
-      g.beginPath(); g.moveTo(x - r * 0.35, y + r * 0.8); g.lineTo(x - r * 0.35, y - r * 0.9); g.lineTo(x + r * 0.65, y - r * 0.45); g.lineTo(x - r * 0.35, y); g.fillStyle = '#f3cc5c'; g.fill(); g.stroke()
-      this.label('Chegada do grupo', x, y + r * 2.4 + 12 * px, px, '#f3cc5c')
+      g.beginPath(); g.moveTo(x - r * 0.35, y + r * 0.8); g.lineTo(x - r * 0.35, y - r * 0.9); g.lineTo(x + r * 0.65, y - r * 0.45); g.lineTo(x - r * 0.35, y); g.fillStyle = '#f08a4b'; g.fill(); g.stroke()
+      this.label('Chegada do grupo', x, y + r * 2.4 + 12 * px, px, '#f08a4b')
     }
     const ghost = this.drag?.t === 'tokens' && this.drag.moved ? new Map(this.targets(this.drag, false)) : null
     const alive = new Set<string>()
@@ -386,7 +369,7 @@ export class MapEngine {
   private grid(s: Scene, px: number) {
     const { g } = this, { type, size, offX, offY, visible } = s.grid
     if (!visible || type === 'none' || size * this.view.z < 6) return
-    g.strokeStyle = '#06120e55'; g.lineWidth = px; g.beginPath()
+    g.strokeStyle = '#00000048'; g.lineWidth = px; g.beginPath()
     if (type === 'square') {
       for (let x = ((offX % size) + size) % size; x <= s.width; x += size) { g.moveTo(x, 0); g.lineTo(x, s.height) }
       for (let y = ((offY % size) + size) % size; y <= s.height; y += size) { g.moveTo(0, y); g.lineTo(s.width, y) }
@@ -444,7 +427,7 @@ export class MapEngine {
     const { g } = this, [a, b = a] = d.points
     if (!a) return
     g.strokeStyle = d.color; g.lineWidth = d.width; g.lineCap = g.lineJoin = 'round'; g.beginPath()
-    if (d.type === 'text') { g.fillStyle = d.color; g.font = '700 30px "Atkinson Hyperlegible", sans-serif'; g.textAlign = 'left'; g.textBaseline = 'top'; g.lineWidth = 5; g.strokeStyle = '#0d1512'; g.strokeText(d.text ?? '', a.x, a.y); g.fillText(d.text ?? '', a.x, a.y); return }
+    if (d.type === 'text') { g.fillStyle = d.color; g.font = '700 30px "Instrument Sans Variable", sans-serif'; g.textAlign = 'left'; g.textBaseline = 'top'; g.lineWidth = 5; g.strokeStyle = '#0d1512'; g.strokeText(d.text ?? '', a.x, a.y); g.fillText(d.text ?? '', a.x, a.y); return }
     if (d.type === 'rect') { const r = box(a, b); g.rect(r.x, r.y, r.w, r.h) }
     else if (d.type === 'circle') g.arc(a.x, a.y, dist(a, b), 0, Math.PI * 2)
     else d.points.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x, p.y))
@@ -462,7 +445,7 @@ export class MapEngine {
     g.beginPath(); g.arc(0, 0, r, 0, 7); g.fillStyle = t.color; g.fill()
     if (im) { g.clip(); const k = Math.max(2 * r / im.naturalWidth, 2 * r / im.naturalHeight); g.drawImage(im, -im.naturalWidth * k / 2, -im.naturalHeight * k / 2, im.naturalWidth * k, im.naturalHeight * k) }
     g.restore()
-    if (!im) { g.fillStyle = '#16211d'; g.font = `700 ${r * 0.8}px "Bricolage Grotesque Variable", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t.name.split(/\s+/).slice(0, 2).map(w => w[0] ?? '').join('').toUpperCase(), 0, r * 0.05) }
+    if (!im) { g.fillStyle = '#16211d'; g.font = `700 ${r * 0.8}px "Instrument Sans Variable", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t.name.split(/\s+/).slice(0, 2).map(w => w[0] ?? '').join('').toUpperCase(), 0, r * 0.05) }
     const turn = conn.state.combat.active && conn.state.combat.entries[conn.state.combat.turn]?.tokenId === doc.id
     g.lineWidth = Math.max(r * 0.09, 2 * px); g.strokeStyle = turn ? '#e8c95c' : t.color; g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke()
     if (this.selection.has(doc.id)) { g.lineWidth = 3 * px; g.strokeStyle = '#fff'; g.beginPath(); g.arc(0, 0, r + 4 * px, 0, 7); g.stroke() }
@@ -470,7 +453,7 @@ export class MapEngine {
       if (name === 'Morto') { g.strokeStyle = '#e2674a'; g.lineWidth = r * 0.16; g.beginPath(); g.moveTo(-r * 0.6, -r * 0.6); g.lineTo(r * 0.6, r * 0.6); g.moveTo(r * 0.6, -r * 0.6); g.lineTo(-r * 0.6, r * 0.6); g.stroke(); return }
       const a = -Math.PI / 2 + i * 0.6, x = Math.cos(a) * r, y = Math.sin(a) * r, q = Math.max(r * 0.2, 6 * px)
       g.fillStyle = STATUS[name] ?? '#d5dfc0'; g.strokeStyle = '#16211d'; g.lineWidth = 1.5 * px; g.beginPath(); g.arc(x, y, q, 0, 7); g.fill(); g.stroke()
-      g.fillStyle = '#16211d'; g.font = `700 ${q * 1.3}px "Atkinson Hyperlegible", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name[0], x, y + q * 0.08)
+      g.fillStyle = '#16211d'; g.font = `700 ${q * 1.3}px "Instrument Sans Variable", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name[0], x, y + q * 0.08)
     })
     const sheet = conn.get('sheet', t.sheetId)?.data
     let y = r + 5 * px
@@ -485,7 +468,7 @@ export class MapEngine {
   }
   private label(text: string, x: number, y: number, px: number, color: string) {
     const { g } = this
-    g.font = `700 ${13 * px}px "Atkinson Hyperlegible", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'
+    g.font = `700 ${13 * px}px "Instrument Sans Variable", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'
     g.lineWidth = 4 * px; g.strokeStyle = '#0d1512dd'; g.strokeText(text, x, y); g.fillStyle = color; g.fillText(text, x, y)
   }
   private measure(a: Point, b: Point, s: Scene, px: number, color: string, only = false, who = '') {

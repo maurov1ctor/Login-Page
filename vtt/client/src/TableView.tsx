@@ -1,4 +1,4 @@
-import { BookOpen, Circle, CloudFog, Copy, DoorOpen, Eraser, Eye, EyeOff, Fence, FolderOpen, LogOut, Map as MapIcon, Maximize, MessageSquare, MousePointer2, Music, PanelRight, Pencil, Radio, RectangleHorizontal, Ruler, ScrollText, Settings, Slash, Swords, Trash2, Type, Users, Minus, Plus, Clapperboard, Flag } from 'lucide-react'
+import { BookOpen, Circle, CloudFog, Copy, DoorOpen, Eraser, Eye, EyeOff, Fence, FolderOpen, Map as MapIcon, Maximize, MessageSquare, MousePointer2, Music, PanelRight, Pencil, Radio, RectangleHorizontal, Ruler, ScrollText, Settings, Slash, Swords, Trash2, Type, Users, UserRound, Minus, Plus, Clapperboard, Flag, Sun, ChevronLeft, Activity } from 'lucide-react'
 import { useEffect, useRef, useState, type ComponentType, type DragEvent } from 'react'
 import { snapCenter } from '../../shared/geometry.ts'
 import { go, uploadFile } from './api.ts'
@@ -13,7 +13,7 @@ import { ImagePick, Journals, JournalView, Library, Scenes, Sheets } from './pan
 import { MusicDock, MusicPanel } from './panels/Music.tsx'
 import { TableSettings } from './panels/TableSettings.tsx'
 import { CueLayer } from './stage/Cues.tsx'
-import { HeroBar, VoiceBar, VoiceCaption, Wizard } from './stage/Hero.tsx'
+import { Hotbar, Players, VoiceCaption } from './stage/Hero.tsx'
 import { RollStage } from './stage/Test.tsx'
 import { SheetView } from './sheets/SheetWindow.tsx'
 import { ConnContext, TableConn, useConn } from './store.ts'
@@ -38,21 +38,14 @@ const TABS: { id: Tab; label: string; icon: Icon; gm?: boolean }[] = [
   { id: 'cenas', label: 'Cenas', icon: MapIcon, gm: true }, { id: 'musica', label: 'Música', icon: Music }, { id: 'diario', label: 'Diário', icon: BookOpen },
   { id: 'arquivos', label: 'Arquivos', icon: FolderOpen, gm: true }, { id: 'mesa', label: 'Mesa', icon: Settings },
 ]
-/** Um botão por assunto; as variações aparecem só quando ele está em uso. */
-const TOOLS: { label: string; icon: Icon; gm?: boolean; items: { id: Tool; label: string; icon: Icon }[] }[] = [
-  { label: 'Mover', icon: MousePointer2, items: [{ id: 'select', label: 'Mover', icon: MousePointer2 }] },
-  { label: 'Medir distância', icon: Ruler, items: [{ id: 'ruler', label: 'Régua', icon: Ruler }] },
-  { label: 'Apontar no mapa', icon: Radio, items: [{ id: 'ping', label: 'Apontar', icon: Radio }] },
-  { label: 'Desenhar', icon: Pencil, items: [{ id: 'free', label: 'Traço livre', icon: Pencil }, { id: 'line', label: 'Linha', icon: Slash }, { id: 'rect', label: 'Retângulo', icon: RectangleHorizontal }, { id: 'circle', label: 'Círculo ou área', icon: Circle }, { id: 'text', label: 'Texto', icon: Type }, { id: 'erase', label: 'Apagar desenho', icon: Eraser }] },
-  { label: 'Névoa', icon: CloudFog, gm: true, items: [{ id: 'reveal', label: 'Revelar névoa', icon: Eye }, { id: 'hide', label: 'Cobrir com névoa', icon: CloudFog }] },
-  { label: 'Chegada do grupo', icon: Flag, gm: true, items: [{ id: 'spawn', label: 'Chegada do grupo', icon: Flag }] },
-  { label: 'Paredes e portas', icon: Fence, gm: true, items: [{ id: 'wall', label: 'Parede', icon: Fence }, { id: 'door', label: 'Porta', icon: DoorOpen }, { id: 'erase', label: 'Apagar parede', icon: Eraser }] },
+/** Camadas à esquerda; as ferramentas da camada em uso ficam na segunda coluna. */
+const LAYERS: { label: string; icon: Icon; gm?: boolean; items: { id: Tool; label: string; icon: Icon; gm?: boolean }[] }[] = [
+  { label: 'Peças', icon: UserRound, items: [{ id: 'select', label: 'Selecionar', icon: MousePointer2 }, { id: 'ruler', label: 'Régua', icon: Ruler }, { id: 'ping', label: 'Apontar', icon: Radio }, { id: 'spawn', label: 'Chegada do grupo', icon: Flag, gm: true }] },
+  { label: 'Desenho', icon: Pencil, items: [{ id: 'free', label: 'Traço livre', icon: Pencil }, { id: 'line', label: 'Linha', icon: Slash }, { id: 'rect', label: 'Retângulo', icon: RectangleHorizontal }, { id: 'circle', label: 'Círculo', icon: Circle }, { id: 'text', label: 'Texto', icon: Type }, { id: 'erase', label: 'Apagar', icon: Eraser }] },
+  { label: 'Paredes', icon: Fence, gm: true, items: [{ id: 'wall', label: 'Parede', icon: Fence }, { id: 'door', label: 'Porta', icon: DoorOpen }, { id: 'erase', label: 'Apagar', icon: Eraser }] },
+  { label: 'Névoa', icon: CloudFog, gm: true, items: [{ id: 'reveal', label: 'Revelar área', icon: Eye }, { id: 'hide', label: 'Cobrir área', icon: EyeOff }] },
 ]
-const HINTS: Partial<Record<Tool, string>> = {
-  reveal: 'Arraste para revelar uma área.', hide: 'Arraste para cobrir uma área.', wall: 'Arraste para criar uma parede. A borracha apaga.', door: 'Arraste para criar uma porta. Com a seta, clique nela para abrir ou fechar.',
-  spawn: 'Clique onde o grupo aparece ao chegar nesta cena.',
-  ruler: 'Arraste para medir. Todos veem.', ping: 'Clique para chamar atenção a um ponto.', erase: 'Clique em um desenho para apagar.',
-}
+const INK = ['#f08a4b', '#e5484d', '#f2c94c', '#5fb27a', '#5b9bd5', '#ffffff', '#1b1c1e']
 interface Win { id: string; kind: 'sheet' | 'journal' }
 
 function Board() {
@@ -61,15 +54,13 @@ function Board() {
   const canvas = useRef<HTMLCanvasElement>(null)
   const engine = useRef<MapEngine>(null!)
   const [tab, setTab] = useState<Tab>('chat')
-  // O jogador começa só com o mapa e o personagem; os painéis abrem quando ele quiser.
-  const [side, setSide] = useState(() => conn.gm && innerWidth > 760)
+  const [side, showSide] = useState(() => innerWidth > 760 && localStorage.getItem('mesa-painel') !== 'fechado')
+  const setSide = (on: boolean) => { showSide(on); localStorage.setItem('mesa-painel', on ? 'aberto' : 'fechado') }
   const [tool, setTool] = useState<Tool>('select')
   const [group, setGroup] = useState(0)
-  const [wizard, setWizard] = useState(false)
-  const [skipped, setSkipped] = useState(false)
   const [roll, setRoll] = useState<string | null>(null)
   const [sfx, setSfx] = useState(() => Number(localStorage.getItem('mesa-sons') ?? 0.6))
-  const [color, setColor] = useState('#e8c95c')
+  const [color, setColor] = useState(INK[0])
   const [selection, setSelection] = useState<string[]>([])
   const [wins, setWins] = useState<Win[]>([])
   const [viewId, setViewId] = useState<string | null>(null)
@@ -77,7 +68,7 @@ function Board() {
   const [seen, setSeen] = useState(conn.messages.length)
   const sceneId = gm && conn.get('scene', viewId) ? viewId : state.activeSceneId
   const open = (kind: Win['kind']) => (id: string) => setWins(w => (w.some(x => x.id === id) ? w : [...w, { id, kind }]))
-  const pickTool = (id: Tool) => { setGroup(TOOLS.findIndex(t => t.items.some(i => i.id === id))); setTool(id) }
+  const pickTool = (id: Tool) => { setGroup(LAYERS.findIndex(t => t.items.some(i => i.id === id))); setTool(id) }
   const close = (id: string) => setWins(w => w.filter(x => x.id !== id))
 
   useEffect(() => {
@@ -89,6 +80,7 @@ function Board() {
   }, [])
   useEffect(() => { engine.current.sceneId = sceneId; engine.current.select([]) }, [sceneId])
   useEffect(() => { engine.current.tool = tool; engine.current.color = color; canvas.current!.style.cursor = tool === 'select' ? '' : 'crosshair' }, [tool, color])
+  useEffect(() => conn.voice.setVolume(sfx), [sfx])
   useEffect(() => { document.title = state.name; return () => { document.title = 'Mesa' } }, [state.name])
   useEffect(() => { if (conn.shown) open('journal')(conn.shown.id) }, [conn.shown?.key])
   const chatOpen = side && tab === 'chat'
@@ -118,8 +110,15 @@ function Board() {
     return () => { removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', off) }
   }, [])
   const mySheets = conn.list('sheet').filter(s => s.data.owners.includes(conn.me.id))
-  const hero = mySheets.find(s => conn.list('token').some(t => t.data.sheetId === s.id)) ?? mySheets[0]
+  const picked = conn.get('sheet', conn.get('token', selection[0])?.data.sheetId)
+  // A barra usa a ficha da peça selecionada; sem seleção, a do próprio personagem
+  const hero = picked && conn.ownsSheet(picked.data) ? picked : mySheets.find(s => conn.list('token').some(t => t.data.sheetId === s.id)) ?? mySheets[0]
   const quiet = !state.combat.active && !state.clocks.length
+  const createSheet = async () => {
+    const type = conn.system.sheetTypes.find(t => !t.gmOnly)!
+    const id = await conn.create('sheet', { type: type.id, name: conn.me.name, img: null, owners: [conn.me.id], shared: false, data: conn.system.newSheet(type.id) })
+    open('sheet')(id); place({ sheetId: id, name: conn.me.name })
+  }
   const [toast, setToast] = useState('')
   useEffect(() => { if (!conn.toast) return; setToast(conn.toast.text); const t = setTimeout(() => setToast(''), 5000); return () => clearTimeout(t) }, [conn.toast?.key])
 
@@ -150,46 +149,44 @@ function Board() {
   }
   const [dropped, setDropped] = useState<{ files: File[]; at: { x: number; y: number } } | null>(null)
   const scene = conn.get('scene', sceneId)?.data
-  const opts = TOOLS[group].items
-  const drawing = ['free', 'line', 'rect', 'circle', 'text'].includes(tool)
-  const fogTool = tool === 'reveal' || tool === 'hide'
+  const drawing = LAYERS[group].label === 'Desenho'
+  const scenes = gm ? conn.list('scene').sort((a, b) => (a.data.order ?? 0) - (b.data.order ?? 0)) : []
   const unread = conn.messages.length - seen
   const turn = state.combat.active ? state.combat.entries[state.combat.turn] : undefined
   return (
     <div className={`board ${side ? '' : 'wide'} ${gm ? 'is-gm' : 'is-player'}`}>
       <div className="stage" onDragOver={e => e.preventDefault()} onDrop={drop}>
         <canvas ref={canvas} tabIndex={0} aria-label={`Mapa: ${scene?.name ?? ''}. Setas movem a peça selecionada, mais e menos aproximam, zero enquadra.`} />
-        <div className="topbar">
-          <button className="icon" aria-label="Sair da mesa" title="Voltar às suas mesas" onClick={() => go('/')}><LogOut size={17} /></button>
-          <h1>{state.name}</h1>
-          {scene && <span>{scene.name}</span>}
-          {gm && sceneId !== state.activeSceneId && <button className="primary" onClick={() => conn.op({ op: 'travel', id: sceneId, bring: true })}>Trazer o grupo para cá</button>}
+        <nav className="topbar" aria-label="Cenas">
+          <button className="icon" aria-label="Voltar às mesas" title="Voltar às mesas" onClick={() => go('/')}><ChevronLeft size={18} /></button>
+          {gm ? scenes.map(d => <button key={d.id} className={`scene-tab ${d.id === state.activeSceneId ? 'live' : ''}`} aria-pressed={d.id === sceneId} title={d.id === state.activeSceneId ? 'Cena ativa' : 'Ver cena'} onClick={() => setViewId(d.id)}>{d.data.name}</button>) : <span>{scene?.name}</span>}
+          {gm && sceneId !== state.activeSceneId && <button className="primary" onClick={() => conn.op({ op: 'travel', id: sceneId, bring: true })}>Ativar</button>}
+        </nav>
+        {turn && <div className="turn" role="status">Rodada {state.combat.round}: <b>{turn.name}</b></div>}
+        <div className="tools">
+          <div role="toolbar" aria-label="Camadas">{LAYERS.map((t, i) => (gm || !t.gm) && <button key={t.label} className="icon" aria-pressed={group === i} aria-label={t.label} data-tip={t.label} onClick={() => { setGroup(i); setTool(t.items[0].id) }}><t.icon size={19} /></button>)}</div>
+          <div role="toolbar" aria-label={LAYERS[group].label}>
+            {LAYERS[group].items.map(t => (gm || !t.gm) && <button key={t.id} className="icon" aria-pressed={tool === t.id} aria-label={t.label} data-tip={t.label} onClick={() => setTool(t.id)}><t.icon size={18} /></button>)}
+            {drawing && INK.map(c => <button key={c} className="swatch" aria-label={`Cor ${c}`} aria-pressed={color === c} style={{ background: c }} onClick={() => setColor(c)} />)}
+            {LAYERS[group].label === 'Névoa' && <><button className="icon" aria-label="Cobrir tudo" data-tip="Cobrir tudo" onClick={() => conn.update(sceneId!, { fog: { enabled: true, shapes: [] } })}><CloudFog size={18} /></button><button className="icon" aria-label="Tirar a névoa" data-tip="Tirar a névoa" onClick={() => conn.update(sceneId!, { fog: { enabled: false, shapes: [] } })}><Sun size={18} /></button></>}
+          </div>
         </div>
-        {turn && <div className="turn" role="status">Rodada {state.combat.round}: vez de <b>{turn.name}</b></div>}
-        <div className="tools" role="toolbar" aria-label="Ferramentas do mapa">
-          {TOOLS.map((t, i) => (gm || !t.gm) && <button key={t.label} className="icon" aria-pressed={group === i} aria-label={t.label} data-tip={t.label} onClick={() => { setGroup(i); setTool(t.items[0].id) }}><t.icon size={20} /></button>)}
-        </div>
-        {tool !== 'select' && <div className="tool-opts">
-          {opts.length > 1 && opts.map(t => <button key={t.id} className="icon" aria-pressed={tool === t.id} aria-label={t.label} data-tip={t.label} onClick={() => setTool(t.id)}><t.icon size={18} /></button>)}
-          {drawing && ['#e8c95c', '#e2674a', '#9fc46a', '#8ea6dc', '#e6ecd6', '#16211d'].map(c => <button key={c} className="swatch" aria-label={`Cor ${c}`} aria-pressed={color === c} style={{ background: c }} onClick={() => setColor(c)} />)}
-          {HINTS[tool] && <span>{HINTS[tool]}</span>}
-          {fogTool && <><button onClick={() => conn.update(sceneId!, { fog: { enabled: true, shapes: [] } })}>Cobrir tudo</button><button onClick={() => conn.update(sceneId!, { fog: { enabled: false, shapes: [] } })}>Tirar a névoa</button></>}
-        </div>}
+        {tool === 'spawn' && <p className="lost">Clique no ponto de chegada do grupo</p>}
         {scene && <Atmosphere a={{ ...NO_AMBIENCE, ...scene.ambience }} volume={sfx} />}
         <VoiceCaption />
         <CueLayer engine={engine.current} volume={sfx} />
         {rolled && <RollStage key={rolled.id} m={rolled} close={() => setRoll(null)} />}
-        {gm ? <div className="hero-wrap"><div className="herobar"><VoiceBar /></div></div>
-          : <HeroBar sheet={hero} open={open('sheet')} create={() => setWizard(true)} ask={conn.asks[0]} done={() => { conn.asks = conn.asks.slice(1); conn.touch() }} />}
+        <Players />
+        <Hotbar sheet={hero} open={open('sheet')} create={() => void createSheet()} ask={conn.asks[0]} done={() => { conn.asks = conn.asks.slice(1); conn.touch() }} />
         {dropped && <div className="choice" role="dialog" aria-label="O que fazer com o arquivo"><p>{dropped.files.length > 1 ? `${dropped.files.length} arquivos` : dropped.files[0].name}</p><button className="primary" onClick={() => void dropAs(true)}>Criar cena com este mapa</button><button onClick={() => void dropAs(false)}>Usar como peça</button><button className="link" onClick={() => setDropped(null)}>Cancelar</button></div>}
         <div className="zoom"><button className="icon" aria-label="Aproximar" onClick={() => engine.current.zoom(1.25)}><Plus size={17} /></button><button className="icon" aria-label="Afastar" onClick={() => engine.current.zoom(0.8)}><Minus size={17} /></button><button className="icon" aria-label="Enquadrar o mapa" onClick={() => engine.current.fit()}><Maximize size={16} /></button></div>
-        {engine.current?.sceneId && engine.current.blind() && <p className="blind">Você ainda não enxerga nada aqui. O mestre precisa revelar a área ou dar visão à sua peça.</p>}
-        {selection.length === 1 && <TokenCard key={selection[0]} id={selection[0]} open={open('sheet')} engine={engine.current} />}
+        {engine.current?.sceneId && engine.current.blind() && <p className="blind">Sem visão nesta cena</p>}
+        {selection.length === 1 && <TokenHud key={selection[0]} id={selection[0]} open={open('sheet')} engine={engine.current} />}
         {conn.status === 'lost' && <p className="lost" role="alert">Conexão perdida. Reconectando…</p>}
         {toast && <p className="toast" role="alert">{toast}</p>}
       </div>
       <aside className="side" aria-label="Painéis">
-        <nav>{TABS.filter(t => gm || (!t.gm && !(t.id === 'conflito' && quiet) && !(t.id === 'musica' && !state.settings.playersMusic))).map(t => <button key={t.id} data-tab={t.id} aria-pressed={side && tab === t.id} onClick={() => { setSide(!(side && tab === t.id)); setTab(t.id) }}>
+        <nav>{TABS.filter(t => gm || (!t.gm && !(t.id === 'conflito' && quiet) && !(t.id === 'musica' && !state.settings.playersMusic))).map(t => <button key={t.id} data-tab={t.id} aria-pressed={side && tab === t.id} aria-label={t.label} title={t.label} onClick={() => { setSide(!(side && tab === t.id)); setTab(t.id) }}>
           <t.icon size={19} /><span>{t.label}</span>{t.id === 'chat' && unread > 0 && <em aria-label={`${unread} mensagens novas`}>{unread > 99 ? '99+' : unread}</em>}</button>)}
           <button className="toggle" aria-label={side ? 'Recolher painel' : 'Abrir painel'} onClick={() => setSide(!side)}><PanelRight size={19} /></button></nav>
         <div className="side-body">
@@ -206,35 +203,48 @@ function Board() {
           <MusicDock open={tab === 'musica'} />
         </div>
       </aside>
-      {!gm && conn.status === 'ready' && (wizard || (!mySheets.length && !skipped)) && <Wizard close={() => { setWizard(false); setSkipped(true) }} done={id => { setWizard(false); place({ sheetId: id, name: '' }) }} />}
       {wins.map((w, i) => {
         const title = w.kind === 'sheet' ? conn.get('sheet', w.id)?.data.name : conn.get('journal', w.id)?.data.title
-        return <FloatingWindow key={w.id} index={i} paper title={title ?? 'Indisponível'} width={w.kind === 'sheet' ? 720 : 460} onClose={() => close(w.id)}>
+        return <FloatingWindow key={w.id} index={i} title={title ?? 'Indisponível'} width={w.kind === 'sheet' ? 720 : 460} onClose={() => close(w.id)}>
           {w.kind === 'sheet' ? <SheetView id={w.id} /> : <JournalView id={w.id} close={() => close(w.id)} />}</FloatingWindow>
       })}
     </div>)
 }
 
-function TokenCard({ id, open, engine }: { id: string; open: (id: string) => void; engine: MapEngine }) {
+/** Controles em volta da peça selecionada. */
+function TokenHud({ id, open, engine }: { id: string; open: (id: string) => void; engine: MapEngine }) {
   const conn = useConn()
+  const box = useRef<HTMLDivElement>(null)
+  const [view, setView] = useState<'estado' | 'ajustes' | null>(null)
   const t = conn.get('token', id)?.data
-  const [more, setMore] = useState(false)
-  if (!t) return null
-  const own = conn.ownsToken(t), gm = conn.gm
-  const sheet = conn.get('sheet', t.sheetId)?.data
+  useEffect(() => {
+    const f = () => {
+      const p = engine.screenOf(id), el = box.current
+      if (!el) return
+      el.style.visibility = p ? '' : 'hidden'
+      if (p) { el.style.transform = `translate(${p.x}px, ${p.y}px)`; el.style.setProperty('--r', `${Math.max(26, p.r)}px`) }
+    }
+    engine.onFrame = f; f()
+    return () => { engine.onFrame = () => {} }
+  }, [engine, id])
+  if (!t || (!conn.ownsToken(t) && !conn.gm)) return null
+  const { gm } = conn, sheet = conn.get('sheet', t.sheetId)?.data
   const set = (p: Record<string, unknown>) => conn.update(id, p)
-  return (
-    <section className="token-card" aria-label={`Peça ${t.name}`}>
-      <header><b>{t.name}</b>
+  return <>
+    <div className="hud" ref={box} role="group" aria-label={`Peça ${t.name}`}>
+      <div className="hud-l">
         {sheet && <button className="icon" aria-label="Abrir ficha" title="Abrir ficha" onClick={() => open(t.sheetId!)}><ScrollText size={17} /></button>}
-        {gm && <><button className="icon" aria-pressed={t.hidden} aria-label={t.hidden ? 'Mostrar aos jogadores' : 'Esconder dos jogadores'} data-tip={t.hidden ? 'Mostrar aos jogadores' : 'Esconder dos jogadores'} onClick={() => set({ hidden: !t.hidden })}>{t.hidden ? <EyeOff size={17} /> : <Eye size={17} />}</button>
-          <button className="icon" aria-label="Duplicar" title="Duplicar" onClick={() => engine.duplicate()}><Copy size={16} /></button>
-          <button className="icon" aria-label="Apagar peça" title="Apagar peça" onClick={() => { conn.remove(id); engine.select([]) }}><Trash2 size={16} /></button>
-          <button className="link" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Menos' : 'Ajustar'}</button></>}
-      </header>
-      {sheet && conn.system.bars(sheet.type, sheet.data).map(b => <div key={b.label} className="bar"><i style={{ width: `${Math.max(0, Math.min(100, b.value / b.max * 100))}%`, background: b.color }} /><span>{b.label} {b.value} de {b.max}</span></div>)}
-      {own && <div className="chips">{Object.entries(STATUS).map(([s, c]) => <button key={s} aria-pressed={t.status.includes(s)} style={{ '--c': c } as any} onClick={() => set({ status: t.status.includes(s) ? t.status.filter(x => x !== s) : [...t.status, s] })}>{s}</button>)}</div>}
-      {gm && more && <div className="settings">
+        {gm && <button className="icon" aria-pressed={t.hidden} aria-label={t.hidden ? 'Mostrar aos jogadores' : 'Esconder dos jogadores'} title={t.hidden ? 'Mostrar aos jogadores' : 'Esconder dos jogadores'} onClick={() => set({ hidden: !t.hidden })}>{t.hidden ? <EyeOff size={17} /> : <Eye size={17} />}</button>}
+        {gm && <button className="icon" aria-label="Ajustar peça" title="Ajustar peça" onClick={() => setView('ajustes')}><Settings size={17} /></button>}
+      </div>
+      <div className="hud-r">
+        <button className="icon" aria-pressed={view === 'estado'} aria-label="Estados" title="Estados" onClick={() => setView(view === 'estado' ? null : 'estado')}><Activity size={17} /></button>
+        {gm && <><button className="icon" aria-label="Duplicar" title="Duplicar" onClick={() => engine.duplicate()}><Copy size={16} /></button>
+          <button className="icon" aria-label="Apagar peça" title="Apagar peça" onClick={() => { conn.remove(id); engine.select([]) }}><Trash2 size={16} /></button></>}
+      </div>
+      {view === 'estado' && <div className="chips">{Object.entries(STATUS).map(([s, c]) => <button key={s} aria-pressed={t.status.includes(s)} style={{ '--c': c } as any} onClick={() => set({ status: t.status.includes(s) ? t.status.filter(x => x !== s) : [...t.status, s] })}>{s}</button>)}</div>}
+    </div>
+    {gm && view === 'ajustes' && <FloatingWindow title={t.name} width={340} onClose={() => setView(null)}><div className="settings">
         <label>Nome<TextInput maxLength={80} value={t.name} onCommit={v => set({ name: v })} /></label>
         <div className="grid2">
           <label>Tamanho (células)<NumInput min={0.25} max={30} value={t.size} onCommit={v => set({ size: v })} /></label>
@@ -245,6 +255,6 @@ function TokenCard({ id, open, engine }: { id: string; open: (id: string) => voi
         <label>Ficha<select value={t.sheetId ?? ''} onChange={e => set({ sheetId: e.target.value || null })}><option value="">Nenhuma</option>{conn.list('sheet').map(s => <option key={s.id} value={s.id}>{s.data.name}</option>)}</select></label>
         <ImagePick label="Imagem" onPick={img => set({ img })} />
         {conn.members.filter(m => m.role === 'jogador').map(m => <Check key={m.id} checked={t.owners.includes(m.id)} onChange={v => set({ owners: v ? [...t.owners, m.id] : t.owners.filter(o => o !== m.id) })}>{m.name} controla</Check>)}
-      </div>}
-    </section>)
+    </div></FloatingWindow>}
+  </>
 }

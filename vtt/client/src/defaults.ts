@@ -1,6 +1,6 @@
 import type { Scene, Token } from '../../shared/types.ts'
 export const blankSceneData = (name: string, order: number): Scene => ({
-  name, bg: null, color: '#3b4a40', width: 2100, height: 1400,
+  name, bg: null, color: '#55595c', width: 2100, height: 1400,
   grid: { type: 'square', size: 70, offX: 0, offY: 0, visible: true },
   cellDist: 1.5, cellUnit: 'm', snap: true, fog: { enabled: false, shapes: [] }, vision: false, walls: [], order,
 })

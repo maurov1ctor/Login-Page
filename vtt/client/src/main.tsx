@@ -1,6 +1,4 @@
-import '@fontsource-variable/bricolage-grotesque'
-import '@fontsource/atkinson-hyperlegible/400.css'
-import '@fontsource/atkinson-hyperlegible/700.css'
+import '@fontsource-variable/instrument-sans'
 import './styles.css'
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -8,6 +6,7 @@ import { api, go, type User } from './api.ts'
 import { Lobby } from './Lobby.tsx'
 import { Login } from './Login.tsx'
 import { TableView } from './TableView.tsx'
+import { applyTheme } from './theme.ts'
 
 function App() {
   const [user, setUser] = useState<User | null | undefined>()
@@ -31,4 +30,5 @@ function App() {
   if (table) return <TableView key={table} id={table} />
   return <Lobby user={user} notice={error} onLogout={() => { setError(''); setUser(null) }} />
 }
+applyTheme()
 createRoot(document.getElementById('root')!).render(<App />)

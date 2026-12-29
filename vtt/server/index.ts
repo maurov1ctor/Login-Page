@@ -89,7 +89,10 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string, quer
   if (route === 'GET /api/tables') {
     const rows = all<any>(`SELECT t.id, t.state, m.role, o.name AS gm, (SELECT COUNT(*) FROM members x WHERE x.table_id = t.id) AS people
       FROM members m JOIN tables t ON t.id = m.table_id JOIN users o ON o.id = t.owner_id WHERE m.user_id = ? ORDER BY t.created DESC`, user.id)
-    return reply(res, 200, { tables: rows.map(({ state, ...r }) => { const s = JSON.parse(state); return { ...r, name: s.name, system: s.system } }) })
+    return reply(res, 200, { tables: rows.map(({ state, ...r }) => { 
+      const s = JSON.parse(state)
+      const scene = r.role === 'mestre' && get<{ data: string }>('SELECT data FROM docs WHERE id = ? AND table_id = ?', s.activeSceneId, r.id) // jogador poderia ver um mapa ainda coberto
+      return { ...r, name: s.name, system: s.system, cover: scene ? JSON.parse(scene.data).bg : null } }) })
   }
   if (route === 'POST /api/tables') {
     if (user.kind !== 'mestre') throw new HttpError(403, 'Só contas de mestre criam mesas.')
