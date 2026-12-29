@@ -205,7 +205,7 @@ function Board() {
       </aside>
       {wins.map((w, i) => {
         const title = w.kind === 'sheet' ? conn.get('sheet', w.id)?.data.name : conn.get('journal', w.id)?.data.title
-        return <FloatingWindow key={w.id} index={i} title={title ?? 'Indisponível'} width={w.kind === 'sheet' ? 720 : 460} onClose={() => close(w.id)}>
+        return <FloatingWindow key={w.id} index={i} title={title ?? 'Indisponível'} width={w.kind === 'sheet' ? 820 : 460} onClose={() => close(w.id)}>
           {w.kind === 'sheet' ? <SheetView id={w.id} /> : <JournalView id={w.id} close={() => close(w.id)} />}</FloatingWindow>
       })}
     </div>)
